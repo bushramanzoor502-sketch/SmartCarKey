@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Original mark: a simple car silhouette with an EV charge bolt -->
+    <group android:scaleX="1.0" android:scaleY="1.0">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M30,70 L30,61 C30,59 31,57 33,56 L38,47 C39,45 41,44 43,44 L59,44 C61,44 63,45 64,47 L69,56 C71,57 72,59 72,61 L72,70 C72,71.1 71.1,72 70,72 L66,72 C64.9,72 64,71.1 64,70 L64,68 L38,68 L38,70 C38,71.1 37.1,72 36,72 L32,72 C30.9,72 30,71.1 30,70 Z" />
+        <path
+            android:fillColor="#FF0E7C66"
+            android:pathData="M42,62 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+        <path
+            android:fillColor="#FF0E7C66"
+            android:pathData="M60,62 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+        <path
+            android:fillColor="#FFFFE08A"
+            android:pathData="M72,30 L60,47 L68,47 L64,62 L80,42 L71,42 Z" />
+    </group>
+</vector>
