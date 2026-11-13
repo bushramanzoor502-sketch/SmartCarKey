@@ -19,3 +19,6 @@ build/
 captures/
 .externalNativeBuild/
 .cxx/
+
+# IDE (VS Code Kotlin) compile output
+backend/bin/
