@@ -14,7 +14,27 @@ services:
         sync: false
       - key: SMARTCAR_CLIENT_SECRET
         sync: false
+      # Connect: Dashboard application id (UUID) and its published redirect sc<appId>://exchange
+      - key: SMARTCAR_CONNECT_CLIENT_ID
+        sync: false
+      - key: SMARTCAR_REDIRECT_URI
+        sync: false
+      # live for real cars; simulated while testing with the Smartcar Vehicle Simulator
+      - key: SMARTCAR_MODE
+        value: live
+      # Neon (or any Postgres) connection string: accounts and linked cars survive restarts
+      - key: DATABASE_URL
+        sync: false
+      # Optional password-reset email (Resend). Leave empty to turn "Forgot password" off.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
       - key: APP_API_KEY
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SMARTCAR_MANAGEMENT_TOKEN
         sync: false
       - key: SC_VEHICLE_MODE
         value: all

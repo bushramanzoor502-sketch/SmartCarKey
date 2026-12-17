@@ -27,13 +27,13 @@ clean DTOs — not Smartcar tokens.
 
 - `backend/` — Kotlin + Ktor (Netty). Holds credentials, gets the application token
   (`client_credentials`), proxies the Smartcar Vehicle API **v3**.
-- `android/` — Jetpack Compose (Material 3), fully adaptive for phones, foldables, tablets and
+- repo root (`app/`) — Jetpack Compose (Material 3), fully adaptive for phones, foldables, tablets and
   desktop windows. Uses `com.smartcar.sdk:smartcar-auth:4.4.0` for the add-a-vehicle flow.
 
 ## Prerequisites
 
 - **JDK 17 or 21** (this repo was built/verified with Adoptium 21). Point `JAVA_HOME` at it.
-- **Android SDK** (platform 35, build-tools 35). For the app, `android/local.properties` must have a
+- **Android SDK** (platform 35, build-tools 35). For the app, `local.properties` must have a
   valid `sdk.dir`.
 - A **Smartcar account** with an application (Client ID + Client Secret) and at least one Simulated
   vehicle (Dashboard → Simulator).
@@ -85,7 +85,7 @@ curl http://localhost:8080/api/vehicles
 
 ## 2) Android app
 
-Edit `android/local.properties` (gitignored):
+Edit `local.properties` (gitignored):
 
 ```
 sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk
@@ -104,9 +104,8 @@ BACKEND_BASE_URL=http://10.0.2.2:8080
 Build / run:
 
 ```bash
-cd android
 ./gradlew :app:assembleDebug          # APK at app/build/outputs/apk/debug/
-# or open the android/ folder in Android Studio and Run.
+# or open the SmartCar folder in Android Studio and Run.
 ```
 
 The **Backend URL** is also editable at runtime in the app's **Settings** tab.
@@ -148,7 +147,7 @@ lock/unlock from the brand's own app. Check support at
 
 ### Point the app at it
 
-In `android/local.properties`:
+In `local.properties`:
 
 ```
 BACKEND_BASE_URL=https://<service>.onrender.com

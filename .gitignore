@@ -22,3 +22,34 @@ captures/
 
 # IDE (VS Code Kotlin) compile output
 backend/bin/
+
+# VehicleAccess gateway local database
+vehicle-access/backend/data/
+*.mv.db
+*.trace.db
+
+# JAECOO Companion: gateway data (H2 DB, uploaded ownership documents) and optional Firebase config
+jaecoo-companion/backend/data/
+jaecoo-companion/backend/bin/
+**/google-services.json
+
+# IDE (VS Code Kotlin) compile output in the JAECOO Android modules
+jaecoo-companion/android/**/bin/
+jaecoo-companion/backend/simulator/data/
+*.iml
+.gradle/
+/local.properties
+.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+app/build/
+
+# Archived projects and local leftovers (kept out of the repo)
+/vehicle-access/
+/jaecoo-companion/
+/docs/
+/android/
+.vscode/
