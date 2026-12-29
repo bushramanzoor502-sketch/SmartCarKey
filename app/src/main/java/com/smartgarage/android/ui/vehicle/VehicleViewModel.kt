@@ -78,18 +78,15 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
                 val result = block(id)
                 val text = result.message ?: friendly(tag, result)
                 _messages.emit(text)
-                // Reflect the new state after a command.
-                val state = runCatching { repository.getState(id) }.getOrNull()
                 val kind = when {
                     // Success only when the vehicle confirmed it (read-back), never on a bare "accepted".
                     result.isSuccess && result.confirmed != false -> CommandOutcome.Kind.SUCCESS
                     result.isPending || (result.isSuccess && result.confirmed == false) -> CommandOutcome.Kind.PENDING
                     else -> CommandOutcome.Kind.FAILED
                 }
-                _ui.update {
-                    it.copy(commandInProgress = null, state = state ?: it.state, outcome = CommandOutcome(tag, kind, text),
-                        updatedAt = if (state != null) System.currentTimeMillis() else it.updatedAt)
-                }
+                // Show the result as soon as the backend answers; the new vehicle state loads behind it.
+                _ui.update { it.copy(commandInProgress = null, outcome = CommandOutcome(tag, kind, text)) }
+                refresh()
             } catch (e: Exception) {
                 val text = e.message ?: "Command failed"
                 _messages.emit(text)

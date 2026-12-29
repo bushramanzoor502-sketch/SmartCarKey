@@ -45,9 +45,12 @@ class BackendApi(private val baseUrlProvider: () -> String, private val vault: S
     private val client = HttpClient(OkHttp) {
         expectSuccess = false
         install(ContentNegotiation) { json(json) }
-        // A sleeping free-tier host takes ~30-50s to wake, and car commands can wait up to 60s.
+        // A sleeping free-tier host takes ~30-50s to wake, and car commands can wait up to 60s: that's
+        // the request/socket timeouts. The connect timeout stays short, because it applies to each IP
+        // address: a host behind a CDN has several, and some networks can't reach all of them. OkHttp
+        // then moves on to the next address instead of hanging on a dead one.
         install(HttpTimeout) {
-            connectTimeoutMillis = 60_000
+            connectTimeoutMillis = 5_000
             requestTimeoutMillis = 120_000
             socketTimeoutMillis = 120_000
         }
