@@ -42,7 +42,8 @@ class BackendApi(private val baseUrlProvider: () -> String, private val vault: S
         explicitNulls = false
     }
 
-    private val client = HttpClient(OkHttp) {
+    // Built on first use: calls run on the IO dispatcher, so starting the app doesn't wait for it.
+    private val client by lazy { HttpClient(OkHttp) {
         expectSuccess = false
         install(ContentNegotiation) { json(json) }
         // A sleeping free-tier host takes ~30-50s to wake, and car commands can wait up to 60s: that's
@@ -57,7 +58,7 @@ class BackendApi(private val baseUrlProvider: () -> String, private val vault: S
         defaultRequest {
             if (BuildConfig.APP_API_KEY.isNotBlank()) header("X-App-Key", BuildConfig.APP_API_KEY)
         }
-    }
+    } }
 
     private fun base(): String = baseUrlProvider().trimEnd('/')
 
@@ -72,8 +73,13 @@ class BackendApi(private val baseUrlProvider: () -> String, private val vault: S
     /** A vault from the old anonymous-install version has tokens but no email: that session no longer exists. */
     private fun signedInEmail(): String? {
         val v = vault ?: return null
-        if (v.read() == null) return null
+        if (!v.hasSession()) return null
         return v.email() ?: run { v.clear(); null }
+    }
+
+    /** Opens the stored session once, off the main thread (the Keystore can be slow). One that can't be read signs out. */
+    suspend fun checkSession() = sessionLock.withLock {
+        if (_account.value != null && access == null) vault?.read()?.let { access = it.first } ?: signedOut()
     }
 
     private fun store(s: SessionDto, email: String) {
@@ -92,7 +98,7 @@ class BackendApi(private val baseUrlProvider: () -> String, private val vault: S
     private fun expired() = BackendException("Your session expired. Log in again.", "session_expired")
 
     private suspend fun token(): String = access ?: sessionLock.withLock {
-        access ?: vault?.read()?.first?.also { access = it } ?: throw expired()
+        access ?: vault?.read()?.first?.also { access = it } ?: run { signedOut(); throw expired() }
     }
 
     /** Refreshes after a 401. A refresh token that no longer works signs the user out. */
@@ -262,6 +268,7 @@ class BackendApi(private val baseUrlProvider: () -> String, private val vault: S
             httpStatus == 409 && c.contains("ASLEEP") -> "The car is asleep or out of coverage. Try again in a moment."
             httpStatus == 409 -> "Another command is still running on this car. Wait a few seconds and try again."
             httpStatus == 429 -> "Too many requests to this car. Wait a minute and try again."
+            httpStatus >= 500 && code == null -> "The server has a problem right now. Try again in a few minutes."
             else -> null
         }
     }

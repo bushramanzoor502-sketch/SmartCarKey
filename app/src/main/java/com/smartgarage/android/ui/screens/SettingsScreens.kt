@@ -3,22 +3,53 @@ package com.smartgarage.android.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import com.smartgarage.android.BuildConfig
 import com.smartgarage.android.ui.components.AppScreen
 import com.smartgarage.android.ui.components.Field
+import com.smartgarage.android.ui.components.GroupCard
+import com.smartgarage.android.ui.components.GroupLabel
+import com.smartgarage.android.ui.components.GroupRow
 import com.smartgarage.android.ui.components.PrimaryButton
 import com.smartgarage.android.ui.components.RowCard
 import com.smartgarage.android.ui.components.SecondaryButton
@@ -28,6 +59,7 @@ import com.smartgarage.android.ui.navigation.AppModel
 import com.smartgarage.android.ui.navigation.Routes
 import com.smartgarage.android.ui.navigation.screen
 import com.smartgarage.android.ui.theme.G
+import kotlinx.coroutines.launch
 
 fun NavGraphBuilder.settingsGraph(app: AppModel) {
     screen(Routes.SETTINGS) { Settings(app) }
@@ -35,7 +67,6 @@ fun NavGraphBuilder.settingsGraph(app: AppModel) {
     screen("vehicleprefs") { VehiclePrefs(app) }
     screen("notifsettings") { NotificationSettings(app) }
     screen("security") { Security(app) }
-    screen("premium") { Premium(app) }
     screen("help") { Help(app) }
     screen("roadside") { Roadside(app) }
     screen("backend") { Backend(app) }
@@ -46,18 +77,37 @@ private fun Settings(app: AppModel) {
     val local = rememberLocal(app)
     val account by app.accounts.account.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    AppScreen("Settings") {
-        RowCard("My profile", listOfNotNull(local.name.takeIf { it.isNotBlank() }, account).joinToString(" • ").ifBlank { "Account details" }) {
-            app.go("profile")
+    val car = rememberCar(app)
+    AppScreen("Profile", onBack = { app.back() }) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(G.Surface).border(1.dp, G.Line, RoundedCornerShape(20.dp))
+                .clickable { app.go(if (account == null) Routes.SIGN_IN else "profile") }.padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(60.dp).clip(CircleShape).background(G.Amber.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Person, null, tint = G.Amber, modifier = Modifier.size(32.dp))
+            }
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Text(if (account == null) "Sign up or log in" else local.name.ifBlank { "My account" }, style = MaterialTheme.typography.titleMedium, color = G.Text)
+                Subtle(account ?: "To connect your car and keep it on your account")
+            }
         }
-        RowCard("Vehicle preferences", "Units and default vehicle") { app.go("vehicleprefs") }
-        RowCard("Notifications", "Manage alerts") { app.go("notifsettings") }
-        RowCard("Security", "Account and remote actions") { app.go("security") }
-        RowCard("Premium", "Plan details") { app.go("premium") }
-        RowCard("Help & support", "Get assistance") { app.go("help") }
-        RowCard("Backend connection", "SmartGarage server address") { app.go("backend") }
+        GroupLabel("Preferences")
+        GroupCard(listOf(
+            GroupRow("Default car", if (car.hasCar) car.name else "None", Icons.Outlined.DirectionsCar) { app.go(Routes.GARAGE) },
+            GroupRow("Units", "${local.distanceUnit} / ${local.tempUnit}", Icons.Outlined.Straighten) { app.go("vehicleprefs") },
+            GroupRow("Notifications", "", Icons.Outlined.Notifications) { app.go("notifsettings") },
+            GroupRow("Permissions", when (val n = rememberMissingPermissions()) { 0 -> "All on"; else -> "$n off" }, Icons.Outlined.VerifiedUser) { app.go("permissions") },
+            GroupRow("Security", "", Icons.Outlined.Lock) { app.go("security") },
+        ))
+        GroupLabel("About")
+        GroupCard(listOf(
+            GroupRow("Help & support", "", Icons.AutoMirrored.Outlined.HelpOutline) { app.go("help") },
+            GroupRow("Backend connection", "", Icons.Outlined.Cloud) { app.go("backend") },
+        ))
         if (account != null) SecondaryButton("Sign out", { scope.launch { app.accounts.logOut() } })
-        Subtle("SmartGarage ${BuildConfig.VERSION_NAME} • Powered by Smartcar")
+        Subtle("SmartGarage ${BuildConfig.VERSION_NAME} • Powered by Smartcar", Modifier.fillMaxWidth(), align = TextAlign.Center)
     }
 }
 
@@ -67,7 +117,7 @@ private fun Profile(app: AppModel) {
     val account by app.accounts.account.collectAsStateWithLifecycle()
     var name by rememberSaveable(local.name) { mutableStateOf(local.name) }
     AppScreen("Profile", onBack = { app.back() }, footer = {
-        PrimaryButton("Save changes", { app.local.run { updateProfile(name, account.orEmpty()) }; app.toast("Profile saved"); app.back() },
+        PrimaryButton("Save changes", { app.local.run { updateProfile(name, account.orEmpty()) }; app.toast("Profile saved", good = true); app.back() },
             enabled = name.isNotBlank())
     }) {
         Subtle("Manage your account")
@@ -135,7 +185,7 @@ private fun Security(app: AppModel) {
                 Field("Current password", current, { current = it }, "Your current password", password = true)
                 Field("New password", pw, { pw = it }, "At least 8 characters", password = true)
                 PrimaryButton("Update password", {
-                    submit({ app.accounts.changePassword(current, pw) }) { current = ""; pw = ""; changing = false; app.toast("Password updated") }
+                    submit({ app.accounts.changePassword(current, pw) }) { current = ""; pw = ""; changing = false; app.toast("Password updated", good = true) }
                 }, enabled = current.isNotBlank() && pw.length >= 8, busy = busy)
             }
         }
@@ -152,15 +202,6 @@ private fun Security(app: AppModel) {
             }
         }
         error?.let { Subtle(it, color = G.Red) }
-    }
-}
-
-@Composable
-private fun Premium(app: AppModel) {
-    AppScreen("Premium and subscription", onBack = { app.back() }) {
-        RowCard("Premium features", "Every SmartGarage feature is free", trailing = "Free", trailingColor = G.Green)
-        RowCard("Connected services", "Your carmaker may need an active connected-services plan for remote commands", chevron = false)
-        RowCard("Manage subscription", "Nothing to manage", chevron = false)
     }
 }
 
@@ -199,14 +240,17 @@ private fun Roadside(app: AppModel) {
     }
 }
 
+/** http(s) with a host name, e.g. https://example.com. */
+private fun validAddress(url: String) = runCatching { java.net.URI(url.trim()) }.getOrNull()?.let { it.scheme in listOf("http", "https") && !it.host.isNullOrBlank() } == true
+
 @Composable
 private fun Backend(app: AppModel) {
     val settings by app.settings.settings.collectAsStateWithLifecycle()
     var url by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(settings?.backendUrl) { if (url.isBlank()) url = settings?.backendUrl.orEmpty() }
     AppScreen("Backend connection", onBack = { app.back() }, footer = {
-        PrimaryButton("Save", { app.settings.setBackendUrl(url); app.garage.refresh(); app.toast("Backend updated"); app.back() },
-            enabled = url.startsWith("http"))
+        PrimaryButton("Save", { app.settings.setBackendUrl(url) { if (app.accounts.account.value != null) app.garage.refresh() }; app.toast("Backend updated", good = true); app.back() },
+            enabled = validAddress(url))
         SecondaryButton("Reset to default", { url = BuildConfig.BACKEND_BASE_URL })
     }) {
         Subtle("The SmartGarage server that holds your Smartcar connection.")

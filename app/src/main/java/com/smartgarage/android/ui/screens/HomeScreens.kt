@@ -1,45 +1,48 @@
 package com.smartgarage.android.ui.screens
 
+import androidx.compose.material.icons.filled.LocalParking
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.EvStation
 import androidx.compose.material.icons.filled.FlashlightOn
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Sensors
-import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.Window
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,24 +56,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
+import com.smartgarage.android.R
 import com.smartgarage.android.data.local.Record
 import com.smartgarage.android.ui.components.AppScreen
+import com.smartgarage.android.ui.components.Art
 import com.smartgarage.android.ui.components.Banner
-import com.smartgarage.android.ui.components.Card
 import com.smartgarage.android.ui.components.CarHero
 import com.smartgarage.android.ui.components.CarTopView
+import com.smartgarage.android.ui.components.Card
 import com.smartgarage.android.ui.components.ControlTile
 import com.smartgarage.android.ui.components.EmptyNote
+import com.smartgarage.android.ui.components.GroupLabel
 import com.smartgarage.android.ui.components.MetricBar
 import com.smartgarage.android.ui.components.PrimaryButton
-import com.smartgarage.android.ui.components.QuickControl
 import com.smartgarage.android.ui.components.RowCard
 import com.smartgarage.android.ui.components.SecondaryButton
-import com.smartgarage.android.ui.components.SectionTitle
 import com.smartgarage.android.ui.components.StatusResult
 import com.smartgarage.android.ui.components.Subtle
 import com.smartgarage.android.ui.components.VehicleHeader
@@ -113,147 +118,39 @@ fun sendCommand(app: AppModel, action: String) {
     app.go("sending")
 }
 
+/** Title with the profile avatar on the right, used by the Vehicle and Trips tabs. */
 @Composable
-private fun Home(app: AppModel) {
-    val car = rememberCar(app)
-    val local = rememberLocal(app)
-    val garage by app.garage.state.collectAsStateWithLifecycle()
-    val bell: @Composable () -> Unit = {
-        Box(Modifier.size(40.dp).clip(CircleShape).clickable { app.go("notifications") }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Notifications, "Notifications", tint = G.Text)
-            if (local.of("EVENT").isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(7.dp).clip(CircleShape).background(G.Amber))
+fun ProfileAvatar(app: AppModel) {
+    Box(
+        Modifier.padding(end = 8.dp).size(44.dp).clip(CircleShape).background(G.Raised).border(1.dp, G.Line, CircleShape)
+            .clickable { app.go(Routes.SETTINGS) },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Filled.Person, "Profile", tint = G.Amber) }
+}
+
+/** Hero card: "DEFAULT", car name on the left, artwork on the right, [action] at the bottom. */
+@Composable
+private fun VehicleCard(name: String, detail: String, default: Boolean, onClick: (() -> Unit)? = null, action: @Composable () -> Unit = {}) {
+    val shape = RoundedCornerShape(24.dp)
+    Box(
+        Modifier.fillMaxWidth().height(200.dp).clip(shape).background(G.Bg).border(1.dp, G.Line, shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        Art(R.drawable.art_all_set, Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.66f).fillMaxHeight().padding(end = 4.dp))
+        Column(Modifier.fillMaxHeight().padding(horizontal = 18.dp, vertical = 16.dp)) {
+            if (default) Text("DEFAULT", style = MaterialTheme.typography.labelSmall, color = G.Amber)
+            Text(name, Modifier.fillMaxWidth(0.5f), style = MaterialTheme.typography.titleLarge, color = G.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotBlank()) Subtle(detail)
+            Spacer(Modifier.weight(1f))
+            action()
         }
-    }
-    when {
-        !car.exists && garage.loading -> AppScreen("My car", action = bell) {
-            Box(Modifier.fillMaxWidth().padding(top = 160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = G.Amber) }
-        }
-        !car.exists -> EmptyCar(app, "Add your first vehicle",
-            if (garage.error != null) "Couldn't reach SmartGarage: ${garage.error}" else "Connect a supported vehicle to get started.",
-            "Add vehicle", { app.go("addvehicle") }, "Explore demo", { DemoMode.on = true }, bell)
-        !car.demo && car.ui.error != null && car.state == null -> EmptyCar(app, "Vehicle disconnected",
-            "Last reported data unavailable • Commands unavailable\n${car.ui.error}",
-            "Reconnect", { app.garage.refresh(); app.vehicle.refresh() }, "View vehicle details", { app.go("vehicledetails") }, bell)
-        else -> HomeContent(app, car, local.confirmCommands, local.distanceUnit, bell)
     }
 }
 
 @Composable
-private fun EmptyCar(
-    app: AppModel, title: String, body: String, primary: String, onPrimary: () -> Unit,
-    secondary: String, onSecondary: () -> Unit, action: @Composable () -> Unit,
-) {
-    AppScreen("My car", action = action, footer = {
-        PrimaryButton(primary, onPrimary); SecondaryButton(secondary, onSecondary)
-    }) {
-        Spacer(Modifier.height(36.dp))
-        CarHero(height = 190.dp)
-        Spacer(Modifier.height(20.dp))
-        Text(title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, color = G.Text, textAlign = TextAlign.Center)
-        Subtle(body, Modifier.fillMaxWidth(), align = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun HomeContent(app: AppModel, car: CarView, confirm: Boolean, unit: String, bell: @Composable () -> Unit) {
-    val s = car.state
-    val busy = car.ui.commandInProgress
-    AppScreen("My car", action = bell) {
-        if (car.demo) Banner("Demo vehicle", "Simulated data • No real commands are sent.")
-        if (car.demo) SecondaryButton("Exit demo", { DemoMode.on = false })
-        Row(
-            Modifier.clip(RoundedCornerShape(10.dp)).clickable { app.tab(Routes.GARAGE) }.padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.DirectionsCar, null, tint = G.Muted, modifier = Modifier.size(30.dp))
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(car.name, style = MaterialTheme.typography.titleLarge, color = G.Text)
-                    Icon(Icons.Filled.KeyboardArrowDown, null, tint = G.Text)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (car.connected) G.Green else G.Muted))
-                    Spacer(Modifier.width(5.dp))
-                    Text(car.connectionLabel, style = MaterialTheme.typography.bodySmall, color = if (car.connected) G.Green else G.Muted)
-                    Text("  •  ${if (car.demo) "Sample" else updatedLabel(car.ui.updatedAt)}", style = MaterialTheme.typography.bodySmall, color = G.Muted)
-                }
-            }
-        }
-        SectionTitle("Quick controls", "View all") { app.go("remote") }
-
-        Row(Modifier.fillMaxWidth().height(250.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                QuickControl(Icons.Filled.Lock, "Lock", active = s?.isLocked == true, enabled = car.can("LOCK"), busy = busy == "lock") {
-                    requestCommand(app, "lock", confirm)
-                }
-                QuickControl(Icons.Filled.LockOpen, "Unlock", active = s?.isLocked == false, enabled = car.can("UNLOCK"), busy = busy == "unlock") {
-                    requestCommand(app, "unlock", confirm)
-                }
-            }
-            CarTopView(Modifier.weight(1.1f).height(240.dp), glow = true)
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                QuickControl(Icons.Filled.PowerSettingsNew, "Start", active = false, enabled = false) {}
-                QuickControl(Icons.Filled.AcUnit, "Climate", active = false, enabled = true) { app.go("climate") }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (s?.isLocked == false) Icons.Filled.LockOpen else Icons.Filled.Lock, null, tint = G.Amber, modifier = Modifier.size(14.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                when (s?.isLocked) { true -> "Locked"; false -> "Unlocked"; null -> "Lock state not reported" } +
-                    (s?.isCharging?.let { if (it) "  •  Charging" else "" } ?: ""),
-                style = MaterialTheme.typography.bodySmall, color = G.Text,
-            )
-        }
-
-        Card(padding = 14.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Straighten, null, tint = G.Amber, modifier = Modifier.size(26.dp))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Subtle("Range")
-                    Text(distance(s?.rangeKm, unit), style = MaterialTheme.typography.headlineSmall, color = G.Text)
-                }
-                Box(Modifier.width(1.dp).height(40.dp).background(G.Line))
-                Spacer(Modifier.width(14.dp))
-                val ev = s?.batteryPercent != null
-                Icon(if (ev) Icons.Filled.BatteryChargingFull else Icons.Filled.LocalGasStation, null, tint = G.Amber, modifier = Modifier.size(26.dp))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Subtle(if (ev) "Battery" else "Fuel")
-                    val v = s?.batteryPercent ?: s?.fuelPercent
-                    Text(pct(v), style = MaterialTheme.typography.headlineSmall, color = G.Text)
-                    Spacer(Modifier.height(4.dp))
-                    MetricBar(((v ?: 0.0) / 100).toFloat())
-                }
-            }
-        }
-
-        val open = s?.openClosures.orEmpty()
-        val unavailable = s?.unavailable.orEmpty()
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(G.Surface).clickable { app.go("status") }.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(32.dp).clip(CircleShape).background((if (open.isEmpty()) G.Green else G.Amber).copy(0.18f)), contentAlignment = Alignment.Center) {
-                Icon(if (open.isEmpty()) Icons.Filled.Check else Icons.Filled.WarningAmber, null,
-                    tint = if (open.isEmpty()) G.Green else G.Amber, modifier = Modifier.size(18.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Vehicle status", style = MaterialTheme.typography.titleMedium, color = G.Text)
-                Text(if (open.isEmpty()) "No alerts" else "Open: ${open.joinToString()}",
-                    style = MaterialTheme.typography.bodySmall, color = if (open.isEmpty()) G.Green else G.Amber)
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = G.Text)
-        }
-        // A count, not raw Smartcar signal codes: carmakers share different data, and a simulator shares none until a state is published.
-        if (unavailable.isNotEmpty() && !car.demo) Subtle(
-            if (car.summary?.mode.equals("simulated", true) && s?.batteryPercent == null && s?.isLocked == null)
-                "This simulated car isn't reporting data yet. Publish a vehicle state in the Smartcar Dashboard, then refresh."
-            else "${unavailable.size} data point${if (unavailable.size == 1) "" else "s"} aren't reported by this car. Carmakers share different data.",
-        )
+fun PillButton(text: String, onClick: () -> Unit) {
+    Box(Modifier.clip(CircleShape).background(G.Amber).clickable(onClick = onClick).heightIn(min = 40.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = G.OnAmber)
     }
 }
 
@@ -300,29 +197,103 @@ private fun Grid(items: List<@Composable (Modifier) -> Unit>) {
     }
 }
 
+/** Vehicle page: hero card, lock state, fuel/battery, lock/unlock, location, tires and details. */
 @Composable
 private fun VehicleStatusScreen(app: AppModel) {
     val car = rememberCar(app)
     val local = rememberLocal(app)
+    val opener = rememberOpener(app)
     val s = car.state
-    LaunchedEffect(Unit) { if (!car.demo) app.vehicle.refresh() }
-    AppScreen("Vehicle status", onBack = { app.back() }) {
-        CarTitle(car)
-        CarHero(height = 150.dp)
-        RowCard("Security", when (s?.isLocked) { true -> "Locked"; false -> "Unlocked"; null -> "Not reported" }, onClick = { app.go("remote") })
-        if (s?.batteryPercent != null) RowCard("Battery level", s.chargeStatus?.let { com.smartgarage.android.util.Formatters.titleCase(it) }, trailing = pct(s.batteryPercent))
-        if (s?.fuelPercent != null || s?.batteryPercent == null) RowCard("Fuel level", trailing = pct(s?.fuelPercent))
-        RowCard("Estimated range", trailing = distance(s?.rangeKm, local.distanceUnit))
-        RowCard("Odometer", trailing = distance(s?.odometerKm, local.distanceUnit))
-        val open = s?.openClosures.orEmpty()
-        RowCard("Vehicle health", if (open.isEmpty()) "No alerts" else "Open: ${open.joinToString()}",
-            icon = if (open.isEmpty()) Icons.Filled.CheckCircle else Icons.Filled.WarningAmber)
-        s?.tires?.takeIf { it.isNotEmpty() }?.let { tires ->
-            tires.forEach { RowCard("Tire • ${it.position}", trailing = com.smartgarage.android.util.Formatters.pressure(it.pressureKpa)) }
+    val busy = car.ui.commandInProgress
+    LaunchedEffect(Unit) { if (car.summary != null) app.vehicle.refresh() }
+    AppScreen(if (car.demo) "Demo vehicle" else "My car", onBack = { app.back() }, action = {
+        if (car.summary != null) Box(Modifier.size(44.dp).clip(CircleShape).clickable { app.vehicle.refresh() }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Refresh, "Refresh", tint = G.Text)
         }
-        RowCard("Last updated", if (car.demo) "Sample data" else updatedLabel(car.ui.updatedAt).removePrefix("Updated "),
-            onClick = { if (!car.demo) app.vehicle.refresh() })
-        if (car.ui.refreshing) Subtle("Refreshing…")
+    }, footer = if (car.exists) null else ({
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(G.Raised).border(1.dp, G.Amber.copy(alpha = 0.4f), RoundedCornerShape(24.dp)).padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Not connected yet", style = MaterialTheme.typography.titleMedium, color = G.Text)
+                Subtle("Connect your car for live status and remote control")
+            }
+            Spacer(Modifier.width(12.dp))
+            PillButton("Connect") { connectCar(app) }
+        }
+    })) {
+        VehicleCard(car.name, car.summary?.year?.toString() ?: car.manual?.category.orEmpty(), default = !car.demo) {
+            Text(car.connectionLabel, style = MaterialTheme.typography.labelLarge, color = if (car.connected && car.exists) G.Green else G.Muted)
+        }
+        if (car.summary != null) car.ui.error?.let { Banner("Couldn't update", it, G.Red) }
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (s?.isLocked == false) Icons.Outlined.LockOpen else Icons.Outlined.Lock, null, tint = G.Amber, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(when (s?.isLocked) { true -> "Doors are locked"; false -> "Doors are unlocked"; null -> "Lock state not available" },
+                    style = MaterialTheme.typography.titleMedium, color = G.Text)
+            }
+            if (car.exists) Subtle(if (car.demo) "Sample data" else if (car.ui.refreshing) "Refreshing…" else updatedLabel(car.ui.updatedAt))
+        }
+        val ev = s?.batteryPercent != null
+        val level = s?.batteryPercent ?: s?.fuelPercent
+        Card(padding = 18.dp) {
+            MetricBar(((level ?: 0.0) / 100).toFloat())
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (ev) Icons.Filled.BatteryChargingFull else Icons.Filled.LocalGasStation, null, tint = G.Amber, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(if (ev) "Battery level" else "Fuel level", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = G.Text)
+                Text("${pct(level)}  /  ${distance(s?.rangeKm, local.distanceUnit)}", style = MaterialTheme.typography.titleMedium, color = G.Text)
+            }
+        }
+        fun command(action: String) = if (car.exists) requestCommand(app, action, local.confirmCommands) else connectCar(app)
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(G.Surface).border(1.dp, G.Line, RoundedCornerShape(20.dp)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LockHalf(Icons.Outlined.Lock, "Lock", !car.exists || car.can("LOCK"), busy == "lock", Modifier.weight(1f)) { command("lock") }
+            Box(Modifier.width(1.dp).height(56.dp).background(G.Line))
+            LockHalf(Icons.Outlined.LockOpen, "Unlock", !car.exists || car.can("UNLOCK"), busy == "unlock", Modifier.weight(1f)) { command("unlock") }
+        }
+        val located = s?.hasLocation == true
+        // The car's own position when it reports one, otherwise where it was last parked.
+        val spot = local.parking(car.id).firstOrNull()
+        val at = if (located) com.google.android.gms.maps.model.LatLng(s!!.latitude!!, s.longitude!!) else spot?.at
+        StillMap(Modifier.height(190.dp), pins = listOfNotNull(at), pinIcon = if (located) Icons.Filled.DirectionsCar else Icons.Filled.LocalParking)
+        if (!located && spot != null) RowCard("Parked", listOf(spot.notes, friendlyDateTime(spot.date)).filter { it.isNotBlank() }.joinToString(" • ")) { app.go("parking") }
+        RowCard("Last reported location", if (located) com.smartgarage.android.util.Formatters.coordinates(s?.latitude, s?.longitude) else "Shown when your car shares it",
+            onClick = if (located) ({ opener(geoIntent(s!!.latitude!!, s.longitude!!, car.name)) }) else null)
+        GroupLabel("Tire pressure")
+        val tires = s?.tires.orEmpty()
+        if (tires.isEmpty()) RowCard("Tires", "Not reported", chevron = false)
+        tires.forEach { RowCard(it.position, trailing = com.smartgarage.android.util.Formatters.pressure(it.pressureKpa)) }
+        GroupLabel("Details")
+        val openClosures = s?.openClosures.orEmpty()
+        RowCard("Doors and windows", when { s == null -> "Not reported"; openClosures.isEmpty() -> "No alerts"; else -> "Open: ${openClosures.joinToString()}" },
+            icon = if (s == null) null else if (openClosures.isEmpty()) Icons.Filled.CheckCircle else Icons.Filled.WarningAmber, chevron = false)
+        RowCard("Odometer", trailing = distance(s?.odometerKm, local.distanceUnit))
+        RowCard("All controls", "Climate, windows, charging and more") { app.go("remote") }
+        if (car.summary != null) RowCard("Manage connection", "Details, VIN and removal") { app.go("vehicledetails") }
+        car.manual?.let { m ->
+            if (!car.exists) RowCard("Remove car", "Its documents and records stay on this phone", trailing = "Remove", trailingColor = G.Red) {
+                app.local.run { deleteRecord(m.id) }; app.back()
+            }
+        }
+    }
+}
+
+@Composable
+private fun LockHalf(icon: ImageVector, label: String, enabled: Boolean, busy: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clickable(enabled = enabled && !busy, onClick = onClick).padding(vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = G.Amber, strokeWidth = 2.dp)
+        else Icon(icon, null, tint = if (enabled) G.Amber else G.Faint, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.titleMedium, color = if (enabled) G.Text else G.Faint)
     }
 }
 
@@ -437,7 +408,7 @@ private fun Sending(app: AppModel) {
             }
             app.local.run { addRecord(Record(kind = "EVENT", title = title, notes = o.message.take(80))) }
             app.nav.navigate("cmdresult") { popUpTo("sending") { inclusive = true } }
-        } else if (ui.commandInProgress == null && o == null) app.back()
+        } else if (ui.commandInProgress == null && o == null) app.nav.popBackStack()
     }
     StatusResult(
         header = "Command sending", title = "Sending command", body = "Waiting for vehicle confirmation.",

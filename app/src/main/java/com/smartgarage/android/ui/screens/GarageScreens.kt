@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
+import com.smartgarage.android.R
 import com.smartgarage.android.SmartGarageApp
 import com.smartgarage.android.data.local.Record
 import com.smartgarage.android.data.remote.BrandDto
@@ -60,7 +61,6 @@ private object ConnectOutcome { var message by mutableStateOf("") ; var count by
 
 fun NavGraphBuilder.garageGraph(app: AppModel) {
     screen(Routes.GARAGE) { Garage(app) }
-    screen("addvehicle") { AddVehicle(app) }
     screen("brand") { SelectBrand(app) }
     screen("country") { SelectCountry(app) }
     screen("compat") { Compatibility(app) }
@@ -69,7 +69,7 @@ fun NavGraphBuilder.garageGraph(app: AppModel) {
         StatusResult(
             header = "Connection result", title = "Vehicle connected",
             body = "${ConnectOutcome.count} vehicle(s) linked. Your vehicle is ready to view.",
-            icon = Icons.Filled.CheckCircle, iconTint = G.Green, onBack = { app.tab(Routes.GARAGE) },
+            icon = Icons.Filled.CheckCircle, iconTint = G.Green, art = R.drawable.art_success, onBack = { app.tab(Routes.GARAGE) },
             primary = "Go to My car", onPrimary = { DemoMode.on = false; app.tab(Routes.HOME) },
             secondary = "Back", onSecondary = { app.tab(Routes.GARAGE) },
         )
@@ -98,9 +98,9 @@ private fun Garage(app: AppModel) {
     val garage by app.garage.state.collectAsStateWithLifecycle()
     val local = rememberLocal(app)
     val primaryId = local.primaryVehicleId ?: garage.vehicles.firstOrNull()?.id
-    AppScreen("Garage") {
+    AppScreen("Garage", onBack = { app.back() }) {
         if (garage.loading) Subtle("Loading your vehicles…")
-        garage.error?.let { Banner("Couldn't load vehicles", it, G.Red) }
+        if (app.accounts.account.value != null) garage.error?.let { Banner("Couldn't load vehicles", it, G.Red) }
         garage.vehicles.forEach { v ->
             val primary = v.id == primaryId
             RowCard(
@@ -113,22 +113,18 @@ private fun Garage(app: AppModel) {
                 app.go("vehicledetails")
             }
         }
-        local.of("MANUAL_VEHICLE").forEach { m -> RowCard(m.title, "Manual • No remote controls", chevron = false) }
-        RowCard("Add vehicle", "Connect or manage another vehicle", icon = Icons.Filled.Add) { app.go("addvehicle") }
+        local.of("MANUAL_VEHICLE").forEach { m ->
+            val selected = m.id == local.primaryVehicleId
+            RowCard(m.title, listOf(m.category, "Not connected").filter { it.isNotBlank() }.joinToString(" • "), icon = if (selected) Icons.Filled.Star else null) {
+                DemoMode.on = false
+                app.local.run { setPrimaryVehicle(m.id) }
+                app.go("status")
+            }
+        }
+        RowCard("Add vehicle", "Choose make, model and year", icon = Icons.Filled.Add) { app.go("make") }
         RowCard("Digital keys", "Manage access") { app.go("keys") }
         RowCard("Documents and insurance", "Vehicle records") { app.go("documents") }
         if (!garage.loading) SecondaryButton("Refresh", { app.garage.refresh() })
-    }
-}
-
-@Composable
-private fun AddVehicle(app: AppModel) {
-    var choice by rememberSaveable { mutableStateOf("connect") }
-    AppScreen("Add vehicle", onBack = { app.back() }, footer = {
-        PrimaryButton("Continue", { app.go(if (choice == "connect") "brand" else "addmanual") })
-    }) {
-        RowCard("Connect a vehicle", "Use a supported provider (Smartcar)", trailing = if (choice == "connect") "Selected" else null) { choice = "connect" }
-        RowCard("Add manually", "Manage records without remote controls", trailing = if (choice == "manual") "Selected" else null) { choice = "manual" }
     }
 }
 
@@ -284,14 +280,13 @@ private fun Authorize(app: AppModel) {
 @Composable
 private fun AddManual(app: AppModel) {
     var name by rememberSaveable { mutableStateOf("") }
-    AppScreen("Add manually", onBack = { app.back() }, footer = {
-        PrimaryButton("Save vehicle", {
-            app.local.run { addRecord(Record(kind = "MANUAL_VEHICLE", title = name.trim())) }
-            app.tab(Routes.GARAGE)
-        }, enabled = name.isNotBlank())
+    var year by rememberSaveable { mutableStateOf("") }
+    AppScreen("Add your car", onBack = { app.back() }, footer = {
+        PrimaryButton("Continue", { app.go("setup/${Uri.encode(name.trim())}/$year") }, enabled = name.isNotBlank() && year.length == 4)
     }) {
-        Subtle("Track documents, service and expenses for a car that isn't connected.")
-        Field("Vehicle name", name, { name = it }, "e.g. 2019 Honda Civic")
+        Subtle("Type your car's name. You can keep its documents, service and expenses here.")
+        Field("Make and model", name, { name = it }, "e.g. Honda Civic")
+        Field("Year", year, { year = it.filter(Char::isDigit).take(4) }, "e.g. 2019", keyboard = KeyboardType.Number)
     }
 }
 
@@ -320,7 +315,7 @@ private fun VehicleDetails(app: AppModel) {
                 confirm = false
                 scope.launch {
                     runCatching { (ctx.applicationContext as SmartGarageApp).container.repository.disconnect(s.id) }
-                        .onSuccess { app.toast("Vehicle removed"); app.garage.refresh(); app.tab(Routes.GARAGE) }
+                        .onSuccess { app.toast("Vehicle removed", good = true); app.garage.refresh(); app.tab(Routes.GARAGE) }
                         .onFailure { app.toast(it.message ?: "Couldn't remove vehicle") }
                 }
             }) { Text("Remove", color = G.Red) }

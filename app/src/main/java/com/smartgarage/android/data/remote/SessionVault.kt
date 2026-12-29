@@ -31,6 +31,9 @@ class SessionVault(context: Context) {
         return gen.generateKey()
     }
 
+    /** Whether a session is stored, without decrypting it. */
+    fun hasSession(): Boolean = prefs.contains(KEY)
+
     fun read(): Pair<String, String>? = runCatching {
         val blob = prefs.getString(KEY, null) ?: return null
         val bytes = Base64.decode(blob, Base64.NO_WRAP)

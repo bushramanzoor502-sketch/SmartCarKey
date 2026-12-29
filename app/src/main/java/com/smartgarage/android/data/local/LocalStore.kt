@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -86,7 +88,7 @@ class LocalStore(private val context: Context) {
             primaryVehicleId = p[K.PRIMARY],
             records = p[K.RECORDS]?.let { runCatching { json.decodeFromString<List<Record>>(it) }.getOrNull() } ?: emptyList(),
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.localStore.edit(block)

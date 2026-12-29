@@ -3,6 +3,7 @@ package com.smartgarage.android
 import android.app.Application
 import com.smartgarage.android.data.VehicleRepository
 import com.smartgarage.android.data.remote.BackendApi
+import com.smartgarage.android.data.remote.Reach
 import com.smartgarage.android.data.remote.SessionVault
 import com.smartgarage.android.data.settings.SettingsStore
 import kotlinx.coroutines.CoroutineScope
@@ -39,18 +40,24 @@ class AppContainer(app: Application) {
 
     private val api = BackendApi({ backendUrl }, SessionVault(app))
 
-    val repository = VehicleRepository(api)
+    private val reach = Reach(app) { backendUrl }
+
+    val repository = VehicleRepository(api, reach)
 
     /** Email + password account and the supported-brands catalog. */
-    val accounts = com.smartgarage.android.data.AccountRepository(api)
+    val accounts = com.smartgarage.android.data.AccountRepository(api, reach)
 
     /** On-device profile, preferences and records (not part of the Smartcar/backend API). */
     val localStore = com.smartgarage.android.data.local.LocalStore(app)
 
+    /** Takes effect at once; the stored setting follows. */
+    fun useBackend(url: String) { if (url.isNotBlank()) backendUrl = url }
+
     init {
+        appScope.launch(Dispatchers.IO) { api.checkSession() }
         appScope.launch {
             settingsStore.settings.map { it.backendUrl }.collect { url ->
-                if (url.isNotBlank()) backendUrl = url
+                useBackend(url)
             }
         }
     }

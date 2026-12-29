@@ -5,9 +5,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.smartgarage.android.data.VehicleRepository
+import com.smartgarage.android.data.remote.BackendException
 import com.smartgarage.android.data.remote.CommandResult
 import com.smartgarage.android.data.remote.VehicleState
 import com.smartgarage.android.ui.appContainer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -41,22 +44,31 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     private var vehicleId: String? = null
+    private var job: Job? = null
 
     fun bind(id: String) {
         if (vehicleId == id && _ui.value.state != null) return
+        // Another car: never show the previous one's readings under its name.
+        if (vehicleId != id) _ui.update { it.copy(state = null, error = null, updatedAt = null) }
         vehicleId = id
         load(initial = true)
     }
+
+    /** Signed out: forget the previous account's car. */
+    fun clear() { job?.cancel(); vehicleId = null; _ui.value = VehicleUiState(loading = false) }
 
     fun refresh() = load(initial = false)
 
     private fun load(initial: Boolean) {
         val id = vehicleId ?: return
         _ui.update { it.copy(loading = initial && it.state == null, refreshing = !initial, error = null) }
-        viewModelScope.launch {
+        job?.cancel() // Only the latest answer counts.
+        job = viewModelScope.launch {
             try {
                 val state = repository.getState(id)
                 _ui.update { it.copy(loading = false, refreshing = false, state = state, error = null, updatedAt = System.currentTimeMillis()) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _ui.update { it.copy(loading = false, refreshing = false, error = e.message ?: "Could not read vehicle state") }
             }
@@ -88,9 +100,12 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
                 _ui.update { it.copy(commandInProgress = null, outcome = CommandOutcome(tag, kind, text)) }
                 refresh()
             } catch (e: Exception) {
-                val text = e.message ?: "Command failed"
+                if (e is CancellationException) throw e
+                // Sent but unanswered: the car may still do it, so this isn't a failure.
+                val unknown = (e as? BackendException)?.code == "timeout"
+                val text = if (unknown) "No answer yet. The command may still go through, so check the car first." else e.message ?: "Command failed"
                 _messages.emit(text)
-                _ui.update { it.copy(commandInProgress = null, outcome = CommandOutcome(tag, CommandOutcome.Kind.FAILED, text)) }
+                _ui.update { it.copy(commandInProgress = null, outcome = CommandOutcome(tag, if (unknown) CommandOutcome.Kind.PENDING else CommandOutcome.Kind.FAILED, text)) }
             }
         }
     }

@@ -4,17 +4,16 @@ import com.smartgarage.android.data.remote.BackendApi
 import com.smartgarage.android.data.remote.CommandResult
 import com.smartgarage.android.data.remote.ConnectSessionDto
 import kotlinx.coroutines.delay
+import com.smartgarage.android.data.remote.Reach
 import com.smartgarage.android.data.remote.VehicleState
 import com.smartgarage.android.data.remote.VehicleSummary
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** Single injection point for vehicle data/commands; delegates to the backend API off the main thread. */
-class VehicleRepository(private val api: BackendApi) {
+class VehicleRepository(private val api: BackendApi, private val reach: Reach) {
 
-    suspend fun listVehicles(): List<VehicleSummary> = withContext(Dispatchers.IO) { api.listVehicles() }
+    suspend fun listVehicles(): List<VehicleSummary> = reach { api.listVehicles() }
 
-    suspend fun getState(vehicleId: String): VehicleState = withContext(Dispatchers.IO) { api.getState(vehicleId) }
+    suspend fun getState(vehicleId: String): VehicleState = reach { api.getState(vehicleId) }
 
     suspend fun lock(vehicleId: String): CommandResult = track(vehicleId) { api.lock(vehicleId) }
 
@@ -28,24 +27,25 @@ class VehicleRepository(private val api: BackendApi) {
         track(vehicleId) { api.setChargeLimit(vehicleId, percent) }
 
     /** Revokes Smartcar access and removes the vehicle (backend: DELETE /api/vehicles/{id}). */
-    suspend fun disconnect(vehicleId: String) = withContext(Dispatchers.IO) { api.disconnect(vehicleId) }
+    suspend fun disconnect(vehicleId: String) = reach { api.disconnect(vehicleId) }
 
     suspend fun connectSession(make: String? = null, country: String? = null): ConnectSessionDto =
-        withContext(Dispatchers.IO) { api.connectSession(make, country) }
+        reach { api.connectSession(make, country) }
 
     suspend fun completeConnect(state: String, error: String?, errorDescription: String?): List<VehicleSummary> =
-        withContext(Dispatchers.IO) { api.completeConnect(state, error, errorDescription) }
+        reach { api.completeConnect(state, error, errorDescription) }
 
     /**
      * Sends once (never resends), then follows a PENDING execution by its id for up to ~30 s.
      * Smartcar's EXPIRED (outcome unknown) is returned as-is, never turned into success.
      */
-    private suspend fun track(vehicleId: String, send: suspend () -> CommandResult): CommandResult = withContext(Dispatchers.IO) {
+    private suspend fun track(vehicleId: String, send: suspend () -> CommandResult): CommandResult = reach {
         var r = send()
         var tries = 0
         while (r.status == "PENDING" && r.executionId != null && tries++ < 10) {
             delay(3_000)
-            r = api.commandStatus(vehicleId, r.executionId!!)
+            // The command is already on its way: losing the network here must not look like a failed command.
+            r = try { api.commandStatus(vehicleId, r.executionId!!) } catch (e: java.io.IOException) { r }
         }
         r
     }

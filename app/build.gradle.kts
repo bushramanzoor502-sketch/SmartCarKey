@@ -20,6 +20,8 @@ val smartcarRedirectUri: String = localProps.getProperty("SMARTCAR_REDIRECT_URI"
 val appApiKey: String = localProps.getProperty("APP_API_KEY") ?: ""
 // "live" connects real cars through Smartcar Connect; "simulated" uses Smartcar Simulator cars.
 val smartcarMode: String = (localProps.getProperty("SMARTCAR_MODE") ?: "live").lowercase()
+// Google Maps key, read by the Maps SDK from the manifest.
+val mapsApiKey: String = localProps.getProperty("MAPS_API_KEY")?.trim() ?: ""
 
 android {
     namespace = "com.smartgarage.android"
@@ -37,6 +39,7 @@ android {
         buildConfigField("String", "SMARTCAR_REDIRECT_URI", "\"$smartcarRedirectUri\"")
         buildConfigField("String", "APP_API_KEY", "\"$appApiKey\"")
         buildConfigField("String", "SMARTCAR_MODE", "\"$smartcarMode\"")
+        manifestPlaceholders["mapsApiKey"] = mapsApiKey
         // Plain HTTP only for local debug backends; release builds are HTTPS-only.
         manifestPlaceholders["usesCleartext"] = "false"
 
@@ -50,8 +53,17 @@ android {
             manifestPlaceholders["usesCleartext"] = "true"
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        // For trying the app on a phone: as fast as release, signed with the debug key so it installs over a debug build.
+        // Debug builds run Compose several times slower, which shows on weak phones.
+        create("fast") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            manifestPlaceholders["usesCleartext"] = "true"
+            matchingFallbacks += "release"
         }
     }
 
@@ -109,6 +121,10 @@ dependencies {
     implementation("io.ktor:ktor-client-content-negotiation:$ktor")
     implementation("io.ktor:ktor-serialization-kotlinx-json:$ktor")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+
+    // Google Map on the Drive tab and the phone's position for saved parking
+    implementation("com.google.maps.android:maps-compose:6.4.1")
+    implementation("com.google.android.gms:play-services-location:21.3.0")
 
     // Smartcar Connect SDK (add-a-vehicle OAuth flow)
     implementation("com.smartcar.sdk:smartcar-auth:4.4.0")

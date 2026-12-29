@@ -16,10 +16,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smartgarage.android.data.local.LocalState
+import com.smartgarage.android.data.local.Record
 import com.smartgarage.android.data.remote.VehicleState
 import com.smartgarage.android.data.remote.VehicleSummary
 import com.smartgarage.android.ui.components.PickerField
 import com.smartgarage.android.ui.navigation.AppModel
+import com.smartgarage.android.ui.navigation.Routes
 import com.smartgarage.android.ui.vehicle.VehicleUiState
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -45,16 +47,20 @@ data class CarView(
     val state: VehicleState?,
     val ui: VehicleUiState,
     val demo: Boolean,
+    /** A car picked on this phone that isn't connected through Smartcar. */
+    val manual: Record? = null,
 ) {
     val exists get() = demo || summary != null
+    val hasCar get() = exists || manual != null
     val name: String get() = when {
         demo -> "Demo vehicle"
+        summary == null && manual != null -> manual.title
         else -> listOfNotNull(summary?.year?.toString(), summary?.model ?: summary?.make).joinToString(" ").ifBlank { summary?.displayName ?: "My car" }
     }
     val connected get() = demo || (state != null && ui.error == null)
     val connectionLabel get() = when {
         demo -> "Demo • Simulated data"
-        summary == null -> "No vehicle"
+        summary == null -> if (manual != null) "Not connected" else "No vehicle"
         ui.loading -> "Connecting…"
         ui.error != null -> "Disconnected"
         summary.mode.equals("simulated", true) -> "Connected • Simulated"
@@ -69,8 +75,17 @@ fun rememberCar(app: AppModel): CarView {
     val local by app.local.state.collectAsStateWithLifecycle()
     val ui by app.vehicle.ui.collectAsStateWithLifecycle()
     if (DemoMode.on) return CarView(null, DemoMode.vehicle, VehicleUiState(loading = false, state = DemoMode.vehicle), true)
+    val manuals = local?.of("MANUAL_VEHICLE").orEmpty()
+    val chosen = manuals.firstOrNull { it.id == local?.primaryVehicleId }
+    if (chosen != null) return CarView(null, null, VehicleUiState(loading = false), false, chosen)
     val s = garage.vehicles.firstOrNull { it.id == local?.primaryVehicleId } ?: garage.vehicles.firstOrNull()
-    return CarView(s, ui.state?.takeIf { it.id == s?.id }, ui, false)
+    if (s == null) return CarView(null, null, VehicleUiState(loading = false), false, manuals.firstOrNull())
+    return CarView(s, ui.state?.takeIf { it.id == s.id }, ui, false)
+}
+
+/** Connecting needs a SmartGarage account, so signed-out users go to Sign in first. */
+fun connectCar(app: AppModel) {
+    if (app.accounts.account.value == null) { app.signInNeeded = true; app.go(Routes.SIGN_IN) } else app.go("brand")
 }
 
 @Composable

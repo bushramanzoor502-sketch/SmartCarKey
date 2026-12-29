@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
     <application
         android:name=".SmartGarageApp"
@@ -16,6 +17,9 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="${usesCleartext}"
         android:theme="@style/Theme.SmartGarage">
+
+        <!-- From MAPS_API_KEY in local.properties. -->
+        <meta-data android:name="com.google.android.geo.API_KEY" android:value="${mapsApiKey}" />
 
         <activity
             android:name=".MainActivity"

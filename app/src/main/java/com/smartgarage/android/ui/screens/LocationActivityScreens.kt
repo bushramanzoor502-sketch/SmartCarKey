@@ -1,7 +1,19 @@
 package com.smartgarage.android.ui.screens
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -9,8 +21,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraphBuilder
 import com.smartgarage.android.data.local.LocalState
@@ -21,7 +39,7 @@ import com.smartgarage.android.ui.components.BarChart
 import com.smartgarage.android.ui.components.Card
 import com.smartgarage.android.ui.components.EmptyNote
 import com.smartgarage.android.ui.components.Field
-import com.smartgarage.android.ui.components.MapGrid
+import com.smartgarage.android.ui.components.GroupLabel
 import com.smartgarage.android.ui.components.PickerField
 import com.smartgarage.android.ui.components.PrimaryButton
 import com.smartgarage.android.ui.components.RowCard
@@ -30,7 +48,6 @@ import com.smartgarage.android.ui.navigation.AppModel
 import com.smartgarage.android.ui.navigation.Routes
 import com.smartgarage.android.ui.navigation.screen
 import com.smartgarage.android.ui.theme.G
-import com.smartgarage.android.util.Formatters
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -43,44 +60,22 @@ fun NavGraphBuilder.locationGraph(app: AppModel) {
     screen("nearby") { Nearby(app) }
 }
 
+/** "N permissions off" card with an Adjust button; hidden when everything is allowed. */
 @Composable
-private fun VehicleLocation(app: AppModel) {
-    val car = rememberCar(app)
-    val s = car.state
-    val open = rememberOpener(app)
-    AppScreen("Vehicle location") {
-        MapGrid(pin = s?.hasLocation == true, label = if (s?.hasLocation == true) null else "Location not reported")
-        RowCard(
-            "Last reported location",
-            if (s?.hasLocation == true) "${Formatters.coordinates(s.latitude, s.longitude)} • ${if (car.demo) "Sample" else updatedLabel(car.ui.updatedAt).removePrefix("Updated ")}"
-            else if (car.exists) "Not reported by this vehicle" else "No vehicle connected",
-            onClick = if (s?.hasLocation == true) ({ open(geoIntent(s.latitude!!, s.longitude!!, car.name)) }) else null,
-        )
-        RowCard("Saved parking", "Save or view parking") { app.go("parking") }
-        RowCard("Nearby services", "Explore service types") { app.go("nearby") }
-    }
-}
-
-@Composable
-private fun SavedParking(app: AppModel) {
-    val car = rememberCar(app)
-    val spots = rememberLocal(app).of("PARKING")
-    val open = rememberOpener(app)
-    val s = car.state
-    AppScreen("Saved parking", onBack = { app.back() }, footer = {
-        PrimaryButton("Save current location", {
-            app.local.run { addRecord(Record(kind = "PARKING", title = car.name, lat = s?.latitude, lon = s?.longitude)) }
-            app.toast("Parking location saved")
-        }, enabled = s?.hasLocation == true)
-    }) {
-        MapGrid(pin = spots.isNotEmpty() || s?.hasLocation == true)
-        if (spots.isEmpty()) RowCard("Saved parking", "No saved parking location", chevron = false)
-        spots.forEach { p ->
-            RowCard(p.title, "${friendlyDateTime(p.date)} • ${Formatters.coordinates(p.lat, p.lon)}") {
-                if (p.lat != null && p.lon != null) open(geoIntent(p.lat, p.lon, "Parking"))
+private fun PermissionNotice(app: AppModel) {
+    val missing = rememberMissingPermissions()
+    if (missing == 0) return
+    Card(padding = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.ErrorOutline, null, tint = G.Red, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("$missing permission${if (missing == 1) "" else "s"} off", style = MaterialTheme.typography.titleMedium, color = G.Text)
+                Subtle("Review what SmartGarage may use on this phone")
             }
+            Spacer(Modifier.width(12.dp))
+            PillButton("Adjust") { app.go("permissions") }
         }
-        if (s?.hasLocation != true) Subtle("Saving needs a vehicle that reports its location.")
     }
 }
 
@@ -89,12 +84,11 @@ private fun Nearby(app: AppModel) {
     val s = rememberCar(app).state
     val open = rememberOpener(app)
     AppScreen("Nearby services", onBack = { app.back() }) {
-        MapGrid(pin = s?.hasLocation == true)
         listOf(
-            Triple("Fuel stations", "Illustrative nearby services", "fuel station"),
-            Triple("EV charging", "Charging points near your car", "ev charging station"),
-            Triple("Repair shops", "Search nearby", "car repair"),
-            Triple("Parking", "Search nearby", "parking"),
+            Triple("Fuel stations", "Petrol pumps near you", "fuel station"),
+            Triple("EV charging", "Charging points near you", "ev charging station"),
+            Triple("Repair shops", "Garages and mechanics", "car repair"),
+            Triple("Parking", "Places to park", "parking"),
         ).forEach { (t, sub, q) -> RowCard(t, sub) { open(searchNearbyIntent(q, s?.latitude, s?.longitude)) } }
     }
 }
@@ -156,11 +150,49 @@ private fun ActivityOverview(app: AppModel) {
     val local = rememberLocal(app)
     val car = rememberCar(app)
     val t = trips(local, car.summary?.id)
-    AppScreen("Activity overview") {
-        DistanceCard(t, local.distanceUnit)
-        RowCard("Trip history", "${t.size} recorded ${if (t.size == 1) "day" else "days"} of driving") { app.go("trips") }
+    AppScreen("Trips", action = { ProfileAvatar(app) }) {
+        PermissionNotice(app)
+        if (t.isEmpty()) {
+            ExampleTrip()
+            Spacer(Modifier.height(8.dp))
+            Text("No drives yet", Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, color = G.Text, textAlign = TextAlign.Center)
+            Text("Once a connected car reports its odometer on two different days, your distance shows up here.",
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = G.Muted, textAlign = TextAlign.Center)
+        } else {
+            DistanceCard(t, local.distanceUnit)
+            RowCard("Trip history", "${t.size} recorded ${if (t.size == 1) "day" else "days"} of driving") { app.go("trips") }
+        }
+        GroupLabel("Records")
         RowCard("Maintenance", "Service reminders") { app.go("maintenance") }
         RowCard("Expenses", "Track vehicle spending") { app.go("expenses") }
+    }
+}
+
+/** Dashed card, clearly labelled as an example, showing what a trip looks like. */
+@Composable
+private fun ExampleTrip() {
+    Column(
+        Modifier.fillMaxWidth().drawBehind {
+            drawRoundRect(G.Faint, cornerRadius = CornerRadius(24.dp.toPx()),
+                style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f))))
+        }.padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Subtle("Example trip • route © OpenStreetMap")
+        Spacer(Modifier.height(10.dp))
+        StillMap(Modifier.height(200.dp), route = ExampleRoute)
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth()) {
+            listOf(Triple(Icons.Outlined.Straighten, "19 km", "Distance"), Triple(Icons.Outlined.Timer, "0:22", "Driving time"), Triple(Icons.Outlined.Speed, "51 km/h", "Avg. speed"))
+                .forEach { (icon, value, label) ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(icon, null, tint = G.Amber, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.height(4.dp))
+                        Text(value, style = MaterialTheme.typography.titleMedium, color = G.Text)
+                        Subtle(label)
+                    }
+                }
+        }
     }
 }
 
@@ -182,8 +214,11 @@ private fun TripDetail(app: AppModel, i: Int) {
     val local = rememberLocal(app)
     val trip = trips(local, rememberCar(app).summary?.id).getOrNull(i)
     AppScreen("Trip details", onBack = { app.back() }) {
-        MapGrid(route = true, label = "Illustrative route")
         if (trip == null) { EmptyNote("Trip not found"); return@AppScreen }
+        // Routes aren't recorded, so the map shows the places where the car was parked in this time.
+        val stops = local.parking(rememberCar(app).id).filter { it.date in trip.from..trip.to }
+        StillMap(Modifier.height(250.dp), pins = stops.mapNotNull { it.at })
+        Subtle(if (stops.isEmpty()) "Save your parking spots to see your stops here." else "Where you parked during this time")
         RowCard("Driving • ${friendlyDate(trip.to)}", "${friendlyDateTime(trip.from)} → ${friendlyDateTime(trip.to)}", chevron = false)
         RowCard("Distance", trailing = distance(trip.km, local.distanceUnit))
         val hours = (trip.to - trip.from) / 3_600_000.0

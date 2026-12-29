@@ -1,14 +1,10 @@
 package com.smartgarage.android.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,22 +23,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
+import com.smartgarage.android.R
 import com.smartgarage.android.ui.components.AppScreen
-import com.smartgarage.android.ui.components.CarHero
+import com.smartgarage.android.ui.components.Art
 import com.smartgarage.android.ui.components.Field
 import com.smartgarage.android.ui.components.LinkText
 import com.smartgarage.android.ui.components.PrimaryButton
-import com.smartgarage.android.ui.components.RowCard
-import com.smartgarage.android.ui.components.SecondaryButton
 import com.smartgarage.android.ui.components.Subtle
+import com.smartgarage.android.ui.components.loadArt
 import com.smartgarage.android.ui.navigation.AppModel
 import com.smartgarage.android.ui.navigation.Routes
 import com.smartgarage.android.ui.navigation.screen
@@ -52,19 +47,9 @@ import kotlinx.coroutines.launch
 
 fun NavGraphBuilder.entryGraph(app: AppModel) {
     screen(Routes.SPLASH) { Splash(app) }
-    screen("welcome") {
-        Intro(app, "Welcome", "Your car, connected", "Vehicle information and supported remote commands",
-            "Get started", { app.go("onboarding") }, "Sign in", { app.go("signin") })
-    }
-    screen("onboarding") {
-        Intro(app, "Onboarding", "Control with confidence",
-            "Lock, unlock and check your vehicle. Every command is confirmed by the car before it counts as done.",
-            "Create account", { app.go("signup") }, "I already have an account", { app.go(Routes.SIGN_IN) }, back = true)
-    }
     screen(Routes.SIGN_IN) { SignIn(app) }
     screen("signup") { SignUp(app) }
     screen("forgot") { Forgot(app) }
-    screen("permissions") { Permissions(app) }
 }
 
 @Composable
@@ -72,44 +57,27 @@ private fun Splash(app: AppModel) {
     val fade = remember { Animatable(0f) }
     val state by app.local.state.collectAsStateWithLifecycle()
     val account by app.accounts.account.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { fade.animateTo(1f, tween(700)) }
+    LaunchedEffect(Unit) { fade.animateTo(1f, tween(350)) }
+    // Gets the pictures of the intro ready while the splash plays, so its screens open without a hitch.
+    val context = LocalContext.current.applicationContext
+    LaunchedEffect(state?.onboarded) {
+        loadArt(context, R.drawable.car_top)
+        if (state?.onboarded == false) listOf(R.drawable.art_drive, R.drawable.art_make, R.drawable.art_all_set).forEach { loadArt(context, it) }
+    }
     LaunchedEffect(state) {
         val s = state ?: return@LaunchedEffect
-        delay(1100)
-        app.reset(
-            when {
-                account != null -> Routes.HOME
-                !s.onboarded -> "welcome"
-                else -> Routes.SIGN_IN
-            },
-        )
+        // Browsing works without an account; connecting a car asks for one.
+        val returning = account != null || s.onboarded
+        delay(if (returning) 1100 else 2000) // The full scene plays on first run only.
+        app.reset(if (returning) Routes.HOME else "welcome")
     }
-    Column(
-        Modifier.fillMaxSize().background(G.Bg).padding(24.dp).alpha(fade.value),
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        CarHero(height = 200.dp)
-        Spacer(Modifier.height(24.dp))
-        Text("SmartGarage", style = MaterialTheme.typography.headlineMedium, color = G.Text)
-        Spacer(Modifier.height(6.dp))
-        Subtle("Vehicle information and supported remote commands", align = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun Intro(
-    app: AppModel, header: String, title: String, body: String,
-    primary: String, onPrimary: () -> Unit, secondary: String, onSecondary: () -> Unit, back: Boolean = false,
-) {
-    AppScreen(header, onBack = if (back) ({ app.back() }) else null, footer = {
-        PrimaryButton(primary, onPrimary)
-        SecondaryButton(secondary, onSecondary)
-    }) {
-        Spacer(Modifier.height(60.dp))
-        CarHero(height = 200.dp)
-        Spacer(Modifier.height(28.dp))
-        Text(title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, color = G.Text, textAlign = TextAlign.Center)
-        Subtle(body, Modifier.fillMaxWidth(), align = TextAlign.Center)
+    Box(Modifier.fillMaxSize().background(G.Bg).graphicsLayer { alpha = fade.value }) {
+        NightDrive(Modifier.fillMaxSize())
+        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("SMARTGARAGE", style = MaterialTheme.typography.headlineMedium, color = G.Text, letterSpacing = 6.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("CONNECTED CAR", style = MaterialTheme.typography.labelLarge, color = G.Amber, letterSpacing = 5.sp)
+        }
     }
 }
 
@@ -137,15 +105,18 @@ private fun SignIn(app: AppModel) {
     var pw by rememberSaveable { mutableStateOf("") }
     val local = rememberLocal(app)
     val (busy, error, submit) = rememberSubmit()
-    AppScreen("Sign in", footer = {
+    val canGoBack = remember { app.nav.previousBackStackEntry != null }
+    AppScreen("Sign in", onBack = if (canGoBack) ({ app.back() }) else null, footer = {
         PrimaryButton("Sign in", { submit({ app.accounts.logIn(email, pw) }) { afterSignIn(app, local) } },
             enabled = email.isNotBlank() && pw.isNotBlank(), busy = busy)
         Row2(
             { LinkText("Forgot password?") { app.go("forgot") } },
             { LinkText("Create account") { app.go("signup") } },
         )
+        if (!canGoBack) LinkText("Continue without an account") { app.reset(if (local.onboarded) Routes.HOME else "welcome") }
     }) {
-        Subtle("Sign in to your SmartGarage account")
+        val why = remember { app.signInNeeded }
+        Subtle(if (why) "Sign in to connect your car" else "Sign in to your SmartGarage account", color = if (why) G.Amber else G.Muted)
         Field("Email address", email, { email = it }, "name@example.com", keyboard = KeyboardType.Email)
         Field("Password", pw, { pw = it }, "Enter password", password = true)
         error?.let { Subtle(it, color = G.Red) }
@@ -219,32 +190,5 @@ private fun Forgot(app: AppModel) {
             }
         }
         error?.let { Subtle(it, color = G.Red) }
-    }
-}
-
-@Composable
-private fun Permissions(app: AppModel) {
-    val ctx = LocalContext.current
-    fun granted(p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
-    var loc by remember { mutableStateOf(granted(Manifest.permission.ACCESS_COARSE_LOCATION)) }
-    var notif by remember {
-        mutableStateOf(Build.VERSION.SDK_INT < 33 || granted(Manifest.permission.POST_NOTIFICATIONS))
-    }
-    val locLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> loc = r.values.any { it } }
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notif = it }
-    AppScreen("Permissions", onBack = { app.back() }, footer = {
-        PrimaryButton("Continue", { app.local.run { setOnboarded() }; app.reset(Routes.HOME) })
-    }) {
-        Spacer(Modifier.height(8.dp))
-        RowCard("Location", "Find your vehicle when permitted", trailing = if (loc) "Allowed" else "Allow",
-            trailingColor = if (loc) G.Green else G.Amber) {
-            if (!loc) locLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
-        }
-        RowCard("Notifications", "Receive vehicle alerts", trailing = if (notif) "Allowed" else "Allow",
-            trailingColor = if (notif) G.Green else G.Amber) {
-            if (!notif && Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        Subtle("Both are optional. You can change them later in Android settings.")
-        Spacer(Modifier.fillMaxWidth())
     }
 }

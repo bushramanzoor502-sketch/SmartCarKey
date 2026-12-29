@@ -15,5 +15,8 @@ object G {
     val AmberDeep = Color(0xFFE0A22A)
     val OnAmber = Color(0xFF1A1405)
     val Green = Color(0xFF3DD68C)
+    /** Message strip at the bottom of the screen: something is missing / it worked. */
+    val Strip = Color(0xFF3A4049)
+    val StripGood = Color(0xFF1E8539)
     val Red = Color(0xFFE5484D)
 }

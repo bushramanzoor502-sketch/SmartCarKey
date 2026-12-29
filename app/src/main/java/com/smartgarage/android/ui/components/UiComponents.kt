@@ -1,5 +1,17 @@
 package com.smartgarage.android.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -10,7 +22,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.asImageBitmap
 import com.smartgarage.android.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +51,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.annotation.DrawableRes
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,6 +65,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -80,22 +98,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.smartgarage.android.ui.theme.G
 
-private val CardShape = RoundedCornerShape(12.dp)
+private val CardShape = RoundedCornerShape(20.dp)
 
-/** Standard screen: header (back chevron, or amber accent bar for top-level), scrolling body, pinned footer. */
+/** Standard screen: header (back chevron, or large title for top-level), scrolling body, pinned footer. */
 @Composable
 fun AppScreen(
     title: String,
     onBack: (() -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
     scroll: Boolean = true,
+    subtitle: String? = null,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().background(G.Bg).windowInsetsPadding(WindowInsets.statusBars).imePadding(),
     ) {
-        ScreenHeader(title, onBack, action)
+        ScreenHeader(title, onBack, action, subtitle)
         Column(
             Modifier.weight(1f).fillMaxWidth()
                 .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
@@ -117,8 +136,27 @@ fun AppScreen(
     }
 }
 
+/**
+ * Body that is exactly as tall as the space it gets, so [content] can share it with weights and never needs scrolling.
+ * Only a window shorter than [min] (landscape, split screen, very large text) falls back to scrolling. Receives its height.
+ */
 @Composable
-fun ScreenHeader(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)? = null) {
+fun FitColumn(
+    min: Dp, modifier: Modifier = Modifier, spacing: Dp = 0.dp, align: Alignment.Horizontal = Alignment.Start,
+    content: @Composable ColumnScope.(Dp) -> Unit,
+) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val scaledMin = min * androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val h = if (maxHeight > scaledMin) maxHeight else scaledMin
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(h),
+            verticalArrangement = Arrangement.spacedBy(spacing), horizontalAlignment = align,
+        ) { content(h) }
+    }
+}
+
+@Composable
+fun ScreenHeader(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)? = null, subtitle: String? = null) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -131,14 +169,14 @@ fun ScreenHeader(title: String, onBack: (() -> Unit)?, action: (@Composable () -
             Spacer(Modifier.width(2.dp))
         } else {
             Spacer(Modifier.width(8.dp))
-            Box(Modifier.width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(G.Amber))
-            Spacer(Modifier.width(10.dp))
         }
-        Text(
-            title, Modifier.weight(1f),
-            style = if (onBack == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-            color = G.Text, maxLines = 1,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                title, style = if (onBack == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                color = G.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) Subtle(subtitle)
+        }
         action?.invoke()
     }
 }
@@ -162,7 +200,7 @@ fun RowCard(
     Row(
         Modifier.fillMaxWidth().clip(CardShape).background(G.Surface).border(1.dp, G.Line, CardShape)
             .then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -179,14 +217,134 @@ fun RowCard(
 
 @Composable
 fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) =
-    RowCard(title, subtitle, trailing = if (checked) "On" else "Off",
-        trailingColor = if (checked) G.Amber else G.Muted, onClick = { onChange(!checked) })
+    SwitchCard(null, title, subtitle, checked, onChange = onChange)
+
+/** Card with an optional icon badge and a switch; the whole card toggles. */
+@Composable
+fun SwitchCard(icon: ImageVector?, title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(CardShape).background(G.Surface)
+            .border(1.dp, if (checked) G.Amber.copy(alpha = 0.55f) else G.Line, CardShape)
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { IconBadge(icon); Spacer(Modifier.width(14.dp)) }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = G.Text)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = G.Muted)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked, onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = G.OnAmber, checkedTrackColor = G.Amber, checkedBorderColor = G.Amber,
+                uncheckedThumbColor = G.Muted, uncheckedTrackColor = G.Raised, uncheckedBorderColor = G.Line,
+            ),
+        )
+    }
+}
+
+@Composable
+fun IconBadge(icon: ImageVector, modifier: Modifier = Modifier) {
+    Box(modifier.size(44.dp).clip(CircleShape).background(G.Amber.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = G.Amber, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** Small uppercase heading above a group of cards. */
+@Composable
+fun GroupLabel(text: String, modifier: Modifier = Modifier) = Text(
+    text.uppercase(), modifier.padding(top = 14.dp, bottom = 2.dp),
+    style = MaterialTheme.typography.labelLarge, color = G.Muted,
+)
+
+/** One rounded card holding several rows separated by hairlines. */
+@Composable
+fun GroupCard(rows: List<GroupRow>) {
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(G.Surface).border(1.dp, G.Line, CardShape)) {
+        rows.forEachIndexed { i, row ->
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = row.onClick).heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (row.icon != null) { Icon(row.icon, null, tint = G.Amber, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(16.dp)) }
+                Text(row.title, style = MaterialTheme.typography.titleMedium, color = G.Text)
+                Text(row.value, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = G.Muted, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (i < rows.lastIndex) Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(G.Line))
+        }
+    }
+}
+
+data class GroupRow(val title: String, val value: String = "", val icon: ImageVector? = null, val onClick: () -> Unit)
+
+/** Project artwork; its edges fade into [G.Bg], so place it on that color. */
+@Composable
+fun Art(@DrawableRes id: Int, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Fit) =
+    Image(rememberArt(id), null, modifier, contentScale = scale)
+
+/** Decoded artwork, kept so moving between screens never waits for a decode. Takes at most a tenth of the app's memory. */
+private object ArtCache : android.util.LruCache<Int, ImageBitmap>((Runtime.getRuntime().maxMemory() / 1024 / 10).toInt().coerceIn(12 * 1024, 48 * 1024)) {
+    override fun sizeOf(key: Int, value: ImageBitmap) = value.width * value.height * 4 / 1024
+}
+
+/** Loads [id] with mipmaps, which keeps thin lines smooth when the picture is drawn much smaller than it is. Slow: not on the main thread. */
+suspend fun loadArt(context: android.content.Context, @DrawableRes id: Int): ImageBitmap = ArtCache.get(id) ?: withContext(Dispatchers.Default) {
+    val res = context.resources
+    // On low-density screens half the pixels are still more than the screen shows.
+    val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = if (res.displayMetrics.widthPixels <= 720 && artSize(res, id).width >= 1400) 2 else 1 }
+    android.graphics.BitmapFactory.decodeResource(res, id, options).run {
+        setHasMipMap(true)
+        prepareToDraw()
+        asImageBitmap()
+    }.also { ArtCache.put(id, it) }
+}
+
+private val artSizes = java.util.concurrent.ConcurrentHashMap<Int, Size>()
+
+/** Size of the picture without decoding it, so its place on the screen is right from the start. */
+private fun artSize(res: android.content.res.Resources, @DrawableRes id: Int): Size = artSizes.getOrPut(id) {
+    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeResource(res, id, o)
+    Size(o.outWidth.toFloat(), o.outHeight.toFloat())
+}
+
+/** The picture, or null for the short moment until it has been decoded in the background. */
+@Composable
+fun rememberArtBitmap(@DrawableRes id: Int): ImageBitmap? {
+    val context = LocalContext.current.applicationContext
+    var image by remember(id) { mutableStateOf(ArtCache.get(id)) }
+    LaunchedEffect(id) { if (image == null) image = loadArt(context, id) }
+    return image
+}
+
+/** Keeps the picture's place while it loads, then fades it in. A picture already in memory shows at once. */
+@Composable
+private fun rememberArt(@DrawableRes id: Int): Painter {
+    val res = LocalContext.current.resources
+    val image = rememberArtBitmap(id)
+    val painter = remember(id) { ArtPainter(artSize(res, id), if (image != null) 1f else 0f) }
+    painter.image = image
+    LaunchedEffect(image) { if (image != null && painter.shown.value < 1f) painter.shown.animateTo(1f, tween(180)) }
+    return painter
+}
+
+private class ArtPainter(override val intrinsicSize: Size, start: Float) : Painter() {
+    var image by mutableStateOf<ImageBitmap?>(null)
+    val shown = Animatable(start)
+    override fun DrawScope.onDraw() {
+        val i = image ?: return
+        drawImage(i, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = shown.value, filterQuality = FilterQuality.Medium)
+    }
+}
 
 @Composable
 fun Card(modifier: Modifier = Modifier, padding: Dp = 14.dp, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(G.Surface)
-            .border(1.dp, G.Line, RoundedCornerShape(16.dp)).padding(padding),
+        modifier.fillMaxWidth().clip(CardShape).background(G.Surface)
+            .border(1.dp, G.Line, CardShape).padding(padding),
         content = content,
     )
 }
@@ -202,7 +360,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     val src = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     Box(
-        modifier.fillMaxWidth().height(48.dp).scale(pressScale(src)).clip(RoundedCornerShape(12.dp))
+        modifier.fillMaxWidth().height(56.dp).scale(pressScale(src)).clip(CircleShape)
             .background(if (enabled) G.Amber else G.Amber.copy(alpha = 0.35f))
             .clickable(src, null, enabled = enabled && !busy) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick()
@@ -210,7 +368,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         contentAlignment = Alignment.Center,
     ) {
         if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = G.OnAmber, strokeWidth = 2.dp)
-        else Text(text, style = MaterialTheme.typography.labelLarge, color = G.OnAmber)
+        else Text(text, style = MaterialTheme.typography.titleMedium, color = G.OnAmber)
     }
 }
 
@@ -218,8 +376,8 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val src = remember { MutableInteractionSource() }
     Box(
-        modifier.fillMaxWidth().height(48.dp).scale(pressScale(src)).clip(RoundedCornerShape(12.dp))
-            .background(G.Raised).border(1.dp, G.Line, RoundedCornerShape(12.dp))
+        modifier.fillMaxWidth().height(56.dp).scale(pressScale(src)).clip(CircleShape)
+            .background(G.Raised).border(1.dp, G.Line, CircleShape)
             .clickable(src, null, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = MaterialTheme.typography.labelLarge, color = if (enabled) G.Text else G.Faint) }
@@ -365,14 +523,15 @@ fun StatusResult(
     secondary: String? = null,
     onSecondary: () -> Unit = {},
     busy: Boolean = false,
+    @DrawableRes art: Int? = null,
 ) {
     AppScreen(header, onBack = onBack, footer = {
         PrimaryButton(primary, onPrimary, busy = busy)
         if (secondary != null) SecondaryButton(secondary, onSecondary)
     }) {
-        Spacer(Modifier.height(120.dp))
+        Spacer(Modifier.height(if (art == null) 120.dp else 12.dp))
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            GlowIcon(icon, iconTint, pulsing = busy)
+            if (art != null) Art(art, Modifier.fillMaxWidth().height(320.dp)) else GlowIcon(icon, iconTint, pulsing = busy)
             Spacer(Modifier.height(22.dp))
             Text(title, style = MaterialTheme.typography.headlineSmall, color = G.Text, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
@@ -400,7 +559,7 @@ fun SectionTitle(text: String, action: String? = null, onAction: () -> Unit = {}
     }
 }
 
-// ---------- Charts / maps ----------
+// ---------- Charts ----------
 
 @Composable
 fun BarChart(values: List<Float>, modifier: Modifier = Modifier, highlight: Int = values.lastIndex) {
@@ -420,42 +579,6 @@ fun BarChart(values: List<Float>, modifier: Modifier = Modifier, highlight: Int 
     }
 }
 
-/** Stylised dark map: street grid, blocks, optional route and pin. Not a real map tile. */
-@Composable
-fun MapGrid(modifier: Modifier = Modifier, route: Boolean = false, pin: Boolean = true, label: String? = null) {
-    val t = rememberInfiniteTransition(label = "pin")
-    val ring by t.animateFloat(0.6f, 1.6f, infiniteRepeatable(tween(1400)), label = "r")
-    Box(modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1E2A2E))) {
-        Canvas(Modifier.fillMaxSize()) {
-            val line = Color(0xFF3B4A4F)
-            var x = 18f
-            while (x < size.width) { drawLine(line, Offset(x, 0f), Offset(x - 40f, size.height), 2f); x += 46.dp.toPx() }
-            var y = 12f
-            while (y < size.height) { drawLine(line, Offset(0f, y), Offset(size.width, y + 18f), 2f); y += 40.dp.toPx() }
-            drawRoundRect(Color(0xFF2B4A35), Offset(10.dp.toPx(), 10.dp.toPx()), Size(40.dp.toPx(), 28.dp.toPx()), CornerRadius(4f))
-            drawRoundRect(Color(0xFF2B4A35), Offset(size.width - 60.dp.toPx(), size.height - 50.dp.toPx()), Size(48.dp.toPx(), 36.dp.toPx()), CornerRadius(4f))
-            if (route) {
-                val p = Path().apply {
-                    moveTo(size.width * 0.15f, size.height * 0.82f)
-                    lineTo(size.width * 0.32f, size.height * 0.72f)
-                    lineTo(size.width * 0.36f, size.height * 0.18f)
-                    lineTo(size.width * 0.66f, size.height * 0.18f)
-                    lineTo(size.width * 0.78f, size.height * 0.05f)
-                }
-                drawPath(p, G.Amber, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
-            }
-            if (pin) {
-                val c = if (route) Offset(size.width * 0.5f, size.height * 0.48f) else center
-                drawCircle(G.Amber.copy(alpha = (1.6f - ring) / 2f), 14.dp.toPx() * ring, c)
-                drawCircle(G.Amber, 10.dp.toPx(), c)
-                drawCircle(Color(0xFF3A2A00), 4.dp.toPx(), c)
-            }
-        }
-        if (label != null) Text(label, Modifier.align(Alignment.TopCenter).padding(8.dp),
-            style = MaterialTheme.typography.labelSmall, color = G.Muted)
-    }
-}
-
 // ---------- Car artwork (from the project's design file, design/App UI.png) ----------
 
 /** Top-down car used on Home and Window controls. */
@@ -466,14 +589,14 @@ fun CarTopView(modifier: Modifier = Modifier, glow: Boolean = false) {
             drawCircle(Brush.radialGradient(listOf(G.Amber.copy(0.14f), Color.Transparent), center, size.minDimension * 0.75f), size.minDimension * 0.75f)
             drawCircle(Color.White.copy(0.06f), size.minDimension * 0.52f, style = Stroke(1.5f))
         }
-        Image(painterResource(R.drawable.car_top), null, Modifier.fillMaxHeight().padding(vertical = 4.dp), contentScale = ContentScale.Fit)
+        Image(rememberArt(R.drawable.car_top), null, Modifier.fillMaxHeight().padding(vertical = 4.dp), contentScale = ContentScale.Fit)
     }
 }
 
 /** Three-quarter side view used for hero images (Splash, Welcome, Remote controls …). */
 @Composable
 fun CarSideView(modifier: Modifier = Modifier, glow: Boolean = true) {
-    Image(painterResource(R.drawable.car_side), null, modifier, contentScale = ContentScale.Fit)
+    Image(rememberArt(R.drawable.car_side), null, modifier, contentScale = ContentScale.Fit)
 }
 
 /** Hero area holding the side-view car on a soft vignette. */
