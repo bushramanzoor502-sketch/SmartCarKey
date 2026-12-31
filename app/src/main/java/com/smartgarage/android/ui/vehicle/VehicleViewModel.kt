@@ -46,6 +46,11 @@ class VehicleViewModel(private val repository: VehicleRepository) : ViewModel() 
     private var vehicleId: String? = null
     private var job: Job? = null
 
+    init {
+        // A push says this car changed. During a command its own read-back is newer.
+        viewModelScope.launch { repository.changed.collect { if (it == vehicleId && _ui.value.commandInProgress == null) refresh() } }
+    }
+
     fun bind(id: String) {
         if (vehicleId == id && _ui.value.state != null) return
         // Another car: never show the previous one's readings under its name.

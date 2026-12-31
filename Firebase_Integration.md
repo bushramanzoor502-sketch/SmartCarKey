@@ -4,6 +4,19 @@ This is the runbook for moving SmartGarage onto the **Key Connect architecture**
 
 > Written 2026-12-22, from knowledge rather than live docs. Before you start, check current Firebase pricing, quotas and SDK versions on firebase.google.com, and the Smartcar v3 reference on smartcar.com/docs.
 
+> **Status, 2026-12-30.** Project `smart-key-a3e9f`, region `us-central1`, branch `firebase-integration`. Live: Firestore, Email/Password sign-in and all 13 functions. The app uses them; sign-up, sign-in, password change, brands and account deletion were checked against the live project. Webhook URL: `https://us-central1-smart-key-a3e9f.cloudfunctions.net/smartcarWebhook`.
+>
+> **Still open:** Smartcar keys (`functions/.env` and the two secrets, now placeholders), the Smartcar webhook URL, a real Connect and command test in the Simulator, a billing budget alert, Play Integrity and `ENFORCE_APP_CHECK=true` (before any live car), and the outside shutdowns in step 8.
+>
+> **Where the code differs from the text below:**
+> - Functions run on Node 24, because Node 20 can no longer be deployed.
+> - `externalId` is new for every Connect session. `scUserId` is Smartcar's own user id, stored with each car next to `permissions` and `powertrainType`.
+> - `connections/{uid}_{vehicleId}` holds `{ uid, vehicleId, scUserId }`. Smartcar's webhook has no connection id, so owners are found by car and Smartcar user.
+> - Smartcar has no webhook for command results, so pushes are only `vehicle_state`. `VERIFY` must be signed too.
+> - `lastState` isn't stored: nothing reads it, and it would keep locations and VINs.
+> - `brands` and `countries` work without signing in.
+> - Reconnecting a car revokes its previous connection.
+
 ---
 
 ## 0. Architecture

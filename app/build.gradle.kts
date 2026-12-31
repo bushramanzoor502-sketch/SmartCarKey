@@ -5,19 +5,18 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    // Reads app/google-services.json (Firebase project "Smart key").
+    id("com.google.gms.google-services")
 }
 
-// Read machine-specific config (backend URL) from local.properties.
+// Read machine-specific config from local.properties.
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-val backendBaseUrl: String = localProps.getProperty("BACKEND_BASE_URL") ?: "http://10.0.2.2:8080"
 // Smartcar Connect redirect URI used by the add-vehicle flow (must match the dashboard).
 val smartcarClientId: String = localProps.getProperty("SMARTCAR_CLIENT_ID") ?: ""
 val smartcarRedirectUri: String = localProps.getProperty("SMARTCAR_REDIRECT_URI") ?: "sc$smartcarClientId://oauth"
-// Shared key sent as X-App-Key to the backend (must match the backend's APP_API_KEY).
-val appApiKey: String = localProps.getProperty("APP_API_KEY") ?: ""
 // "live" connects real cars through Smartcar Connect; "simulated" uses Smartcar Simulator cars.
 val smartcarMode: String = (localProps.getProperty("SMARTCAR_MODE") ?: "live").lowercase()
 // Google Maps key, read by the Maps SDK from the manifest.
@@ -34,14 +33,10 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
         buildConfigField("String", "SMARTCAR_CLIENT_ID", "\"$smartcarClientId\"")
         buildConfigField("String", "SMARTCAR_REDIRECT_URI", "\"$smartcarRedirectUri\"")
-        buildConfigField("String", "APP_API_KEY", "\"$appApiKey\"")
         buildConfigField("String", "SMARTCAR_MODE", "\"$smartcarMode\"")
         manifestPlaceholders["mapsApiKey"] = mapsApiKey
-        // Plain HTTP only for local debug backends; release builds are HTTPS-only.
-        manifestPlaceholders["usesCleartext"] = "false"
 
         // Scheme portion of the Smartcar redirect URI, for the manifest intent-filter.
         val scheme = smartcarRedirectUri.substringBefore("://").ifBlank { "sc" }
@@ -49,9 +44,6 @@ android {
     }
 
     buildTypes {
-        debug {
-            manifestPlaceholders["usesCleartext"] = "true"
-        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -62,9 +54,14 @@ android {
         create("fast") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
-            manifestPlaceholders["usesCleartext"] = "true"
             matchingFallbacks += "release"
         }
+    }
+
+    // Test builds prove themselves to App Check with a debug token, release builds with Play Integrity.
+    sourceSets {
+        getByName("debug").java.srcDir("src/appCheckDebug/java")
+        getByName("fast").java.srcDir("src/appCheckDebug/java")
     }
 
     compileOptions {
@@ -114,12 +111,15 @@ dependencies {
     // DataStore for settings
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
-    // Ktor client (talks to the SmartGarage backend)
-    val ktor = "2.3.12"
-    implementation("io.ktor:ktor-client-core:$ktor")
-    implementation("io.ktor:ktor-client-okhttp:$ktor")
-    implementation("io.ktor:ktor-client-content-negotiation:$ktor")
-    implementation("io.ktor:ktor-serialization-kotlinx-json:$ktor")
+    // Firebase: accounts, the backend (Cloud Functions) and push. BoM 34+ needs a newer Kotlin than this project uses.
+    implementation(platform("com.google.firebase:firebase-bom:33.16.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-functions")
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
+    debugImplementation("com.google.firebase:firebase-appcheck-debug")
+    "fastImplementation"("com.google.firebase:firebase-appcheck-debug")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 
     // Google Map on the Drive tab and the phone's position for saved parking

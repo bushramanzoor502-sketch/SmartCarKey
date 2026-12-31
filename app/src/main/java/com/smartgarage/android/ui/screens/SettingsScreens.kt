@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
@@ -29,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,7 +66,6 @@ fun NavGraphBuilder.settingsGraph(app: AppModel) {
     screen("security") { Security(app) }
     screen("help") { Help(app) }
     screen("roadside") { Roadside(app) }
-    screen("backend") { Backend(app) }
 }
 
 @Composable
@@ -104,7 +100,6 @@ private fun Settings(app: AppModel) {
         GroupLabel("About")
         GroupCard(listOf(
             GroupRow("Help & support", "", Icons.AutoMirrored.Outlined.HelpOutline) { app.go("help") },
-            GroupRow("Backend connection", "", Icons.Outlined.Cloud) { app.go("backend") },
         ))
         if (account != null) SecondaryButton("Sign out", { scope.launch { app.accounts.logOut() } })
         Subtle("SmartGarage ${BuildConfig.VERSION_NAME} • Powered by Smartcar", Modifier.fillMaxWidth(), align = TextAlign.Center)
@@ -208,7 +203,7 @@ private fun Security(app: AppModel) {
 private val Faq = listOf(
     "Why is a control unavailable?" to "Smartcar only offers lock/unlock and EV charging commands. Other controls stay disabled instead of pretending.",
     "Why does a command say \"not confirmed\"?" to "The car accepted the command but didn't report its new state yet. Check Vehicle status before retrying.",
-    "Where is my data stored?" to "Smartcar tokens stay on the SmartGarage backend. Your profile, documents and expenses stay on this phone.",
+    "Where is my data stored?" to "Your sign-in and your connected cars are kept on the SmartGarage server (Google Firebase). Your profile, documents and expenses stay on this phone.",
 )
 
 @Composable
@@ -237,24 +232,5 @@ private fun Roadside(app: AppModel) {
             open(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "My car is here: $link"), "Share location"))
         }
         RowCard("Emergency help", "Use local emergency services when needed") { open(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))) }
-    }
-}
-
-/** http(s) with a host name, e.g. https://example.com. */
-private fun validAddress(url: String) = runCatching { java.net.URI(url.trim()) }.getOrNull()?.let { it.scheme in listOf("http", "https") && !it.host.isNullOrBlank() } == true
-
-@Composable
-private fun Backend(app: AppModel) {
-    val settings by app.settings.settings.collectAsStateWithLifecycle()
-    var url by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(settings?.backendUrl) { if (url.isBlank()) url = settings?.backendUrl.orEmpty() }
-    AppScreen("Backend connection", onBack = { app.back() }, footer = {
-        PrimaryButton("Save", { app.settings.setBackendUrl(url) { if (app.accounts.account.value != null) app.garage.refresh() }; app.toast("Backend updated", good = true); app.back() },
-            enabled = validAddress(url))
-        SecondaryButton("Reset to default", { url = BuildConfig.BACKEND_BASE_URL })
-    }) {
-        Subtle("The SmartGarage server that holds your Smartcar connection.")
-        Field("Server URL", url, { url = it }, "https://…", keyboard = KeyboardType.Uri)
-        Subtle("USB-connected phone: use http://localhost:8080 with adb reverse. Emulator: http://10.0.2.2:8080.")
     }
 }

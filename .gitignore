@@ -1,6 +1,8 @@
 # Secrets — never commit
 .env
 **/.env
+!functions/.env
+**/.secret.local
 local.properties
 **/local.properties
 *.jks
@@ -9,6 +11,10 @@ local.properties
 
 # Build output
 build/
+functions/node_modules/
+functions/lib/
+.firebase/
+*-debug.log
 .gradle/
 .kotlin/
 !**/gradle/wrapper/gradle-wrapper.jar

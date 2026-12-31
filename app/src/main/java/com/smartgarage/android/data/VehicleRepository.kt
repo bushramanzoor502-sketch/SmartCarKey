@@ -1,15 +1,26 @@
 package com.smartgarage.android.data
 
-import com.smartgarage.android.data.remote.BackendApi
+import com.smartgarage.android.data.remote.BackendException
 import com.smartgarage.android.data.remote.CommandResult
 import com.smartgarage.android.data.remote.ConnectSessionDto
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import com.smartgarage.android.data.remote.FirebaseBackend
 import com.smartgarage.android.data.remote.Reach
 import com.smartgarage.android.data.remote.VehicleState
 import com.smartgarage.android.data.remote.VehicleSummary
 
 /** Single injection point for vehicle data/commands; delegates to the backend API off the main thread. */
-class VehicleRepository(private val api: BackendApi, private val reach: Reach) {
+class VehicleRepository(private val api: FirebaseBackend, private val reach: Reach) {
+
+    private val _changed = MutableSharedFlow<String>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** Ids of cars a push said have changed. */
+    val changed: SharedFlow<String> = _changed.asSharedFlow()
+
+    fun notifyChanged(vehicleId: String) { _changed.tryEmit(vehicleId) }
 
     suspend fun listVehicles(): List<VehicleSummary> = reach { api.listVehicles() }
 
@@ -26,7 +37,7 @@ class VehicleRepository(private val api: BackendApi, private val reach: Reach) {
     suspend fun setChargeLimit(vehicleId: String, percent: Int): CommandResult =
         track(vehicleId) { api.setChargeLimit(vehicleId, percent) }
 
-    /** Revokes Smartcar access and removes the vehicle (backend: DELETE /api/vehicles/{id}). */
+    /** Revokes Smartcar access and removes the vehicle. */
     suspend fun disconnect(vehicleId: String) = reach { api.disconnect(vehicleId) }
 
     suspend fun connectSession(make: String? = null, country: String? = null): ConnectSessionDto =
@@ -45,7 +56,7 @@ class VehicleRepository(private val api: BackendApi, private val reach: Reach) {
         while (r.status == "PENDING" && r.executionId != null && tries++ < 10) {
             delay(3_000)
             // The command is already on its way: losing the network here must not look like a failed command.
-            r = try { api.commandStatus(vehicleId, r.executionId!!) } catch (e: java.io.IOException) { r }
+            r = try { api.commandStatus(vehicleId, r.executionId!!) } catch (e: BackendException) { if (e.isNetwork) r else throw e }
         }
         r
     }

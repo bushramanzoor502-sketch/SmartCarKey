@@ -6,17 +6,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 SmartGarage: a connected-car app built on the official Smartcar platform. The repo root **is** the Android Gradle project (`app/`, `settings.gradle.kts`, `gradlew`). It is a Jetpack Compose (Material 3) app that talks **only** to a backend, never to Smartcar directly; the Smartcar client secret must never be put in the app.
 
-The former Ktor backend (`backend/`, Smartcar Vehicle API **v3** proxy with app token) was removed on 2026-12-29 and archived at `E:\SmartCar-backend-archive-2026-12-29.zip` (includes its `.env`). The planned replacement is Firebase (Cloud Functions + Firestore + Auth + FCM), described in `Firebase_Integration.md`. Until that exists the app cannot sign in or send commands. Keep Smartcar on API v3 (don't change Smartcar APIs).
+The backend is Firebase project **Smart key** (`smart-key-a3e9f`, region `us-central1`): Authentication (email + password), Cloud Functions in `functions/`, Firestore and Cloud Messaging. `Firebase_Integration.md` is the runbook; its "Status" section says what is still open. The former Ktor backend is in git at `d5bb7cb` (`backend/`); the app before the move is at tag `pre-firebase`. Keep Smartcar on API v3 (don't change Smartcar APIs).
 
 ## Toolchain (this machine)
 
-There is no system Gradle and the PATH Java is 20, so set JDK 21 first:
+Gradle needs JDK 17 or 21 (`java -version`; otherwise set `JAVA_HOME` to one under `~/.gradle/jdks`). The Firestore emulator needs Java 21, the functions Node 24.
 
-```bash
-export JAVA_HOME="C:/Users/hp/.gradle/jdks/eclipse_adoptium-21-amd64-windows.2"
-```
-
-Android SDK: `C:\Users\hp\AppData\Local\Android\Sdk` (adb in `platform-tools/`).
+Android SDK: `%LOCALAPPDATA%\Android\Sdk` (adb in `platform-tools/`).
 
 ## Commands
 
@@ -30,17 +26,38 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 The app has no test source sets or lint configs yet.
 
+```bash
+cd functions
+npm run typecheck   # source and tests
+npm test            # Jest against the Firestore emulator, with a pretend Smartcar
+npm run e2e         # real HTTP through the Auth, Functions and Firestore emulators
+firebase deploy --only functions            # from the repo root; also firestore, auth
+firebase functions:log
+```
+
+If a deploy stops with "User code failed to load ... Timeout after 10000", the computer is busy: set `FUNCTIONS_DISCOVERY_TIMEOUT=120`. A function whose first deploy failed must be deleted and deployed again, because public access is only set on creation (otherwise calls get an HTML 401/403).
+
 ## Configuration
 
-- `local.properties` (root) → BuildConfig: `BACKEND_BASE_URL`, optional `SMARTCAR_CLIENT_ID` / `SMARTCAR_REDIRECT_URI` (enables in-app Smartcar Connect), `APP_API_KEY` (sent by `BackendApi` as `X-App-Key`), `SMARTCAR_MODE` (`live` default / `simulated`). `MAPS_API_KEY` goes to the manifest as the Google Maps key. Cleartext HTTP only in debug builds (`usesCleartext` manifest placeholder).
-- The backend URL can be changed at runtime in Settings (DataStore, overrides BuildConfig).
+- `app/google-services.json` (gitignored) is required to build. Get it again with `firebase apps:sdkconfig ANDROID <app id> -o app/google-services.json`.
+- `local.properties` (root): `MAPS_API_KEY` goes to the manifest as the Google Maps key.
+- `functions/.env`: non-secret backend settings (Smartcar ids, `SMARTCAR_MODE`, `ENFORCE_APP_CHECK`). It is committed, so never put a secret in it. Secrets are `SMARTCAR_CLIENT_SECRET` and `SMARTCAR_MANAGEMENT_TOKEN` in Secret Manager; the value `not-configured` means not set yet. Redeploy after changing either.
+- `ENFORCE_APP_CHECK` must be `true` before `SMARTCAR_MODE=live`. Debug and fast builds use a debug token (`src/appCheckDebug`), release builds Play Integrity (`src/release`).
+
+## Backend (`functions/src/`)
+
+- `index.ts` exports the callables and `smartcarWebhook`. The user is always `request.auth.uid`; `brands` and `countries` work signed out. Errors carry `details.code`/`details.status`, which `BackendErrors.kt` turns into messages.
+- `garage.ts` has the rules that matter: a command is sent once and never resent, one at a time per car (`locks/`), confirmed by reading the car back; EXPIRED is never success; no answer is `timeout` (unknown), not a failure; another user's car is `vehicle_not_found`.
+- `models.ts` must match `Dto.kt`. Firestore is closed to clients; only functions use it. Smartcar's user id is stored per car as `scUserId` and never sent to the app.
+- Pushes carry only a type and the vehicle id.
 
 ## Architecture (`app/src/main/java/com/smartgarage/android/`)
 
-- Manual DI (no Hilt): `SmartGarageApp` builds an `AppContainer` (BackendApi, VehicleRepository, SettingsStore). ViewModels get it via `CreationExtras.appContainer` (`ui/ContainerProvider.kt`).
-- Data: `data/remote/BackendApi.kt` (Ktor client, OkHttp engine; connect timeout 5 s, request 120 s) → `data/VehicleRepository.kt`. Errors surface as `BackendException`.
-  - Every call goes through `data/remote/Reach.kt`: IO dispatcher, fails at once when there is no internet or no server address, and turns failures into a `BackendException` with a message for the user. A command that times out counts as PENDING, not failed.
-  - `BackendApi` holds the account session, exposes `account: StateFlow<String?>`, refreshes on 401; tokens live in `SessionVault` (AES-GCM key in Android Keystore).
+- Manual DI (no Hilt): `SmartGarageApp` builds an `AppContainer` (FirebaseBackend, VehicleRepository, SettingsStore). ViewModels get it via `CreationExtras.appContainer` (`ui/ContainerProvider.kt`).
+- Data: `data/remote/FirebaseBackend.kt` (Auth, callables with a 120 s limit, push token) → `data/VehicleRepository.kt`. Errors surface as `BackendException` (`BackendErrors.kt`).
+  - Every call goes through `data/remote/Reach.kt`: IO dispatcher, fails at once when there is no internet, and turns failures into a `BackendException` with a message for the user. A command that times out counts as PENDING, not failed.
+  - `FirebaseBackend` exposes `account: StateFlow<String?>` from the Auth state; an expired session signs out.
+  - `push/SmartGarageMessagingService.kt`: a push makes the open app refresh that car (`VehicleRepository.changed`), and shows a notification when the app is in the background and vehicle alerts are on.
   - `data/AccountRepository.kt` wraps account and brand/country calls. DTOs are in `data/remote/Dto.kt`.
   - The repository follows PENDING commands by execution id; it never resends them.
 - `ui/connect/ConnectScreen.kt` (`rememberSmartcarConnect`) runs Smartcar Connect via `smartcar-auth` 4.4.0 with `responseType "none"`; mode/client id/redirect/state/externalId come from the backend session. `SmartcarCallback.handleResponse` takes a nullable `SmartcarResponse?` (null = cancelled); no app-side intent-filter needed.

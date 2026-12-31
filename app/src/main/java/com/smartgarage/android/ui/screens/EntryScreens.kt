@@ -152,43 +152,23 @@ private fun SignUp(app: AppModel) {
         Field("Password", pw, { pw = it }, "At least 8 characters", password = true)
         if (pw.isNotEmpty() && pw.length < 8) Subtle("Use at least 8 characters.", color = G.Amber)
         error?.let { Subtle(it, color = G.Red) }
-        Subtle("Your name stays on this phone. Your email and password are stored on the SmartGarage server (the password only as a secure hash).")
+        Subtle("Your name stays on this phone. Your sign-in is handled by Google Firebase, which keeps the password only as a secure hash.")
     }
 }
 
 @Composable
 private fun Forgot(app: AppModel) {
     var email by rememberSaveable { mutableStateOf("") }
-    var code by rememberSaveable { mutableStateOf("") }
-    var pw by rememberSaveable { mutableStateOf("") }
     var sent by rememberSaveable { mutableStateOf(false) }
-    var available by remember { mutableStateOf<Boolean?>(null) }
-    val local = rememberLocal(app)
     val (busy, error, submit) = rememberSubmit()
-    LaunchedEffect(Unit) { available = runCatching { app.accounts.config().passwordReset }.getOrDefault(false) }
     AppScreen("Forgot password", onBack = { app.back() }, footer = {
-        when {
-            available != true -> {}
-            !sent -> PrimaryButton("Email me a code", { submit({ app.accounts.forgotPassword(email) }) { sent = true } },
-                enabled = email.contains('@'), busy = busy)
-            else -> PrimaryButton("Set new password", { submit({ app.accounts.resetPassword(email, code, pw) }) { afterSignIn(app, local) } },
-                enabled = code.length >= 6 && pw.length >= 8, busy = busy)
-        }
+        PrimaryButton(if (sent) "Send the link again" else "Email me a link", { submit({ app.accounts.forgotPassword(email) }) { sent = true } },
+            enabled = email.contains('@'), busy = busy)
         LinkText("Return to sign in") { app.back() }
     }) {
         Subtle("Reset your password")
-        when (available) {
-            null -> Subtle("Checking…")
-            false -> Subtle("Password reset by email isn't available on this server yet. Contact support to recover your account.")
-            true -> {
-                Field("Email address", email, { email = it; sent = false }, "name@example.com", keyboard = KeyboardType.Email)
-                if (sent) {
-                    Subtle("If an account exists for $email, we sent a 6-digit code. It expires in 15 minutes.", color = G.Green)
-                    Field("Code from the email", code, { code = it.filter(Char::isDigit).take(6) }, "123456", keyboard = KeyboardType.Number)
-                    Field("New password", pw, { pw = it }, "At least 8 characters", password = true)
-                }
-            }
-        }
+        Field("Email address", email, { email = it; sent = false }, "name@example.com", keyboard = KeyboardType.Email)
+        if (sent) Subtle("If an account exists for $email, we sent it a link. Open it to choose a new password, then sign in here. Check your spam folder too.", color = G.Green)
         error?.let { Subtle(it, color = G.Red) }
     }
 }

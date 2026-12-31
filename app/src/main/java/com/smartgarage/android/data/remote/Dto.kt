@@ -2,7 +2,7 @@ package com.smartgarage.android.data.remote
 
 import kotlinx.serialization.Serializable
 
-/** Mirrors the backend's app-facing DTOs (com.smartgarage.ApiModels). */
+/** What the backend answers with. Mirrors functions/src/models.ts. */
 
 @Serializable
 data class VehicleSummary(
@@ -112,45 +112,6 @@ data class CommandResult(
     val isPending: Boolean get() = status.equals("PENDING", ignoreCase = true)
 }
 
-@Serializable
-data class ChargeLimitRequest(val percent: Int)
-
-@Serializable
-data class ErrorResponse(
-    val error: String,
-    val code: String? = null,
-    val detail: String? = null,
-)
-
-/** Signed-in session with the SmartGarage backend (our tokens; Smartcar tokens never reach the app). */
-@Serializable
-data class SessionDto(val accessToken: String, val refreshToken: String, val expiresInSeconds: Long = 3600, val email: String? = null)
-
-@Serializable
-data class SignupRequest(val email: String, val password: String)
-
-@Serializable
-data class LoginRequest(val email: String, val password: String)
-
-@Serializable
-data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
-
-@Serializable
-data class PasswordConfirmRequest(val password: String)
-
-@Serializable
-data class ForgotPasswordRequest(val email: String)
-
-@Serializable
-data class ResetPasswordRequest(val email: String, val code: String, val newPassword: String)
-
-@Serializable
-data class AccountDto(val email: String)
-
-/** Public backend feature switches. */
-@Serializable
-data class AppConfigDto(val passwordReset: Boolean = false, val connectMode: String = "live")
-
 /** A brand Smartcar supports in a market; `code` is what Connect's `make` takes (e.g. MERCEDES_BENZ). */
 @Serializable
 data class BrandDto(
@@ -165,12 +126,6 @@ data class BrandsResponse(val region: String, val source: String = "", val brand
 @Serializable
 data class CountryDto(val code: String, val name: String, val region: String)
 
-@Serializable
-data class ConnectRequest(val make: String? = null, val country: String? = null)
-
-@Serializable
-data class RefreshRequest(val refreshToken: String)
-
 /** Single-use Smartcar Connect session issued by the backend (public values for the official SDK). */
 @Serializable
 data class ConnectSessionDto(
@@ -178,6 +133,3 @@ data class ConnectSessionDto(
     val mode: String, val scopes: List<String> = emptyList(), val expiresAt: Long = 0,
     val make: String? = null, val country: String? = null,
 )
-
-@Serializable
-data class ConnectCompleteRequest(val state: String, val error: String? = null, val errorDescription: String? = null)

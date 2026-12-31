@@ -6,27 +6,31 @@ A connected-car control app (Jetpack Compose, Material 3) built on the **officia
 
 ## Status
 
-The app talks only to a backend that holds the Smartcar client secret; it never calls Smartcar directly. The previous Ktor backend was removed from this repo on 2026-12-29 (archived outside the repo). Its replacement is planned in [Firebase_Integration.md](Firebase_Integration.md). Until a backend is running, sign-in and commands will not work.
+The app talks only to a Firebase backend (Authentication, Cloud Functions in `functions/`, Firestore, Cloud Messaging) that holds the Smartcar client secret; it never calls Smartcar directly. What is still open is listed at the top of [Firebase_Integration.md](Firebase_Integration.md).
 
 ## Build
 
-Edit `local.properties` (gitignored):
-
-```
-sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk
-BACKEND_BASE_URL=https://<your-backend>
-# Optional — enables in-app Smartcar Connect:
-# SMARTCAR_CLIENT_ID=...
-# SMARTCAR_REDIRECT_URI=sc<clientId>://oauth
-# APP_API_KEY=...
-# SMARTCAR_MODE=live        # or "simulated"
-```
+1. Put `google-services.json` (Firebase console, project settings, Android app `com.smartgarage.android`) in `app/`. It is gitignored.
+2. In `local.properties` (gitignored) set `sdk.dir`, and `MAPS_API_KEY` for the map.
 
 ```bash
 ./gradlew :app:assembleDebug          # APK at app/build/outputs/apk/debug/
 ```
 
-Only **debug** builds allow plain HTTP. The backend URL can also be changed at runtime in the app's **Settings** tab.
+## Backend
+
+```bash
+cd functions && npm install
+npm test && npm run e2e               # needs Java 21 for the emulators
+cd .. && firebase deploy --only functions
+```
+
+To connect cars, put the Smartcar ids in `functions/.env`, set the secrets, then deploy again:
+
+```bash
+firebase functions:secrets:set SMARTCAR_CLIENT_SECRET
+firebase functions:secrets:set SMARTCAR_MANAGEMENT_TOKEN
+```
 
 ## Responsive design
 
